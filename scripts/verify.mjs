@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// Local verification for xingwan-mesh. Starts the node agent on an ephemeral
+// port, exercises the Worker hub in-process with mocked upstreams, and checks
+// the portal HTML.
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import vm from "node:vm";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+let failures = 0;
+function check(name, cond, detail = "") {
+  console.log((cond ? "PASS " : "FAIL ") + name + (detail ? "  (" + detail + ")" : ""));
+  if (!cond) failures++;
+}
+
+// ---------- node agent ----------
+async function freePort() {
+  const net = await import("node:net");
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => resolve(p));
+    });
+  });
+}
+
+async function testNode() {
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(root, "node-agent/server.js")], {
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", NODE_NAME: "verify-node", NODE_REGION: "local", HUB_URL: "" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("node agent did not start")), 8000);
+      child.stdout.on("data", (d) => { if (String(d).includes("listening")) { clearTimeout(t); resolve(); } });
+      child.on("exit", (c) => { clearTimeout(t); reject(new Error("node agent exited " + c)); });
+    });
+    const base = "http://127.0.0.1:" + port;
+    const h = await fetch(base + "/health");
+    const hb = await h.json();
+    check("node-agent GET /health status 200", h.status === 200);
+    check("node-agent /health fields", hb.node === "verify-node" && hb.region === "local" && typeof hb.uptimeSec === "number" && hb.memory && typeof hb.memory.rssMb === "number" && hb.timestamp, JSON.stringify({ node: hb.node, rssMb: hb.memory?.rssMb }));
+    const r = await fetch(base + "/");
+    const rb = await r.json();
+    check("node-agent GET / identity", r.status === 200 && rb.identity.includes("xingwan-mesh"));
+    const nf = await fetch(base + "/nope");
+    check("node-agent 404", nf.status === 404);
+    const post = await fetch(base + "/health", { method: "POST" });
+    check("node-agent rejects POST", post.status === 405);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((res) => { child.on("exit", res); setTimeout(res, 4000); });
+    check("node-agent stopped", child.exitCode !== null || child.signalCode !== null);
+  }
+}
+
+// ---------- worker hub ----------
+async function testWorker() {
+  const mod = await import(path.join(root, "worker/src/index.js"));
+  const hub = mod.default;
+  check("worker exports default.fetch", typeof hub.fetch === "function");
+
+  const calls = [];
+  const mockFetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    const u = String(url);
+    if (u.includes("generativelanguage")) {
+      if (init.headers["x-goog-api-key"] === "bad") return new Response("{}", { status: 429 });
+      return Response.json({ candidates: [{ content: { parts: [{ text: "你好，我是星晚（Gemini）" }] } }] });
+    }
+    if (u.includes("api.groq.com")) return Response.json({ model: "llama-3.3-70b-versatile", choices: [{ message: { content: "hello from groq" } }] });
+    if (u.includes("openrouter.ai")) return Response.json({ choices: [{ message: { content: "hello from openrouter" } }] });
+    if (u.includes("slow.example")) {
+      return new Promise((_, reject) => {
+        init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+      });
+    }
+    if (u.includes("down.example")) throw new TypeError("fetch failed");
+    if (u.includes("err500.example")) return new Response("x", { status: 503 });
+    return new Response("ok", { status: 200 });
+  };
+
+  const req = (p, init) => new Request("https://hub.example" + p, init);
+  const run = (p, init, env) => mod.handleRequest(req(p, init), env || {}, mockFetch);
+
+  let res = await run("/api/health");
+  let body = await res.json();
+  check("GET /api/health", res.status === 200 && body.ok && body.identity.includes("星晚") && body.version);
+  check("CORS on /api/health", res.headers.get("access-control-allow-origin") === "*");
+  check("health does not leak key values", !JSON.stringify(body).includes("secret"));
+
+  res = await run("/api/health", { method: "OPTIONS" });
+  check("OPTIONS preflight", res.status === 204 && res.headers.get("access-control-allow-methods")?.includes("POST"));
+
+  res = await run("/api/mesh", {}, { MESH_NODES: JSON.stringify([
+    { id: "a", name: "A", url: "https://ok.example/" },
+    { id: "b", name: "B", url: "https://down.example/" },
+    { id: "c", name: "C", url: "https://err500.example/" },
+  ]) });
+  body = await res.json();
+  const st = Object.fromEntries(body.nodes.map((n) => [n.id, n.status]));
+  check("GET /api/mesh probes", res.status === 200 && st.a === "up" && st.b === "down" && st.c === "down", JSON.stringify(st));
+  check("mesh latency recorded", body.nodes.every((n) => typeof n.latencyMs === "number"));
+  check("CORS on /api/mesh", res.headers.get("access-control-allow-origin") === "*");
+
+  res = await run("/api/mesh");
+  body = await res.json();
+  check("mesh default inventory", body.nodes.length === 10 && body.nodes.some((n) => n.name.includes("xingwan.dpdns.org")), body.nodes.length + " nodes");
+
+  // chat: no keys
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }), headers: { "content-type": "application/json" } });
+  body = await res.json();
+  check("chat without keys returns clean status", res.status === 503 && body.ok === false && body.provider === null && /尚未绑定/.test(body.reply) && body.attempts.every((a) => a.status === "skipped"));
+  check("CORS on /api/chat", res.headers.get("access-control-allow-origin") === "*");
+
+  // chat: gemini ok
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { GEMINI_API_KEY: "secret-g" });
+  body = await res.json();
+  check("chat routes to gemini", body.ok && body.provider === "gemini" && body.reply.includes("Gemini"));
+  check("chat response hides key", !JSON.stringify(body).includes("secret-g"));
+
+  // chat: gemini fails -> groq
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { GEMINI_API_KEY: "bad", GROQ_API_KEY: "secret-q" });
+  body = await res.json();
+  check("chat falls back gemini -> groq", body.ok && body.provider === "groq" && body.attempts[0].status === "failed", JSON.stringify(body.attempts));
+
+  // chat: only openrouter
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }) }, { OPENROUTER_API_KEY: "secret-o" });
+  body = await res.json();
+  check("chat falls back to openrouter", body.ok && body.provider === "openrouter");
+
+  // chat: workers AI
+  const AI = { run: async () => ({ response: "hello from workers ai" }) };
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { AI });
+  body = await res.json();
+  check("chat falls back to Workers AI", body.ok && body.provider === "workers-ai");
+
+  res = await run("/api/chat", { method: "POST", body: "not json" });
+  check("chat invalid JSON -> 400", res.status === 400);
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({}) });
+  check("chat empty message -> 400", res.status === 400);
+  res = await run("/api/chat");
+  check("GET /api/chat -> 405", res.status === 405);
+
+  res = await run("/api/logs");
+  body = await res.json();
+  check("GET /api/logs day 1", res.status === 200 && body.entries[0].day === 1 && body.entries[0].date === "2027-01-01" && body.entries[0].events.length >= 5);
+  check("CORS on /api/logs", res.headers.get("access-control-allow-origin") === "*");
+
+  res = await run("/api/unknown");
+  check("unknown route 404", res.status === 404);
+
+  // Pages function adapter
+  const fn = await import(path.join(root, "site/functions/api/[[path]].js"));
+  res = await fn.onRequest({ request: req("/api/logs"), env: {} });
+  check("Pages Function adapter serves /api/logs", res.status === 200);
+}
+
+// ---------- portal ----------
+async function testSite() {
+  const html = await readFile(path.join(root, "site/index.html"), "utf8");
+  check("site has title", html.includes("<title>星晚 · Xingwan Mesh</title>"));
+  check("site references domain", html.includes("xingwan.dpdns.org"));
+  for (const id of ["mesh-grid", "chat-form", "timeline", "chain"]) check("site contains #" + id, html.includes('id="' + id + '"'));
+  for (const p of ["/api/mesh", "/api/chat", "/api/logs", "/api/health"]) check("site calls " + p, html.includes(p));
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let ok = scripts.length > 0;
+  for (const s of scripts) { try { new vm.Script(s); } catch (e) { ok = false; console.log(e.message); } }
+  check("site inline JS parses", ok, scripts.length + " script block(s)");
+  const secretLike = /(sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{16,}|sk-or-v1-[a-f0-9]{16,})/;
+  const files = ["site/index.html", "worker/src/index.js", "node-agent/server.js", "README.md", "worker/wrangler.toml"];
+  let clean = true;
+  for (const f of files) if (secretLike.test(await readFile(path.join(root, f), "utf8"))) { clean = false; console.log("secret-like string in " + f); }
+  check("no hardcoded API keys", clean);
+  const open = (html.match(/<(div|section|main|header|footer|ul|ol|li|form|span|p|h1|h2)\b/g) || []).length;
+  check("site viewport meta", html.includes("width=device-width"));
+  void open;
+}
+
+const started = Date.now();
+try { await testNode(); } catch (e) { check("node-agent suite", false, e.message); }
+try { await testWorker(); } catch (e) { check("worker suite", false, e.stack || e.message); }
+try { await testSite(); } catch (e) { check("site suite", false, e.message); }
+console.log((failures ? "FAILED: " + failures : "ALL PASSED") + " in " + (Date.now() - started) + "ms");
+process.exit(failures ? 1 : 0);

@@ -1,0 +1,21 @@
+name = "xingwan-mesh-hub"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Optional: enable Cloudflare Workers AI as the 4th fallback tier.
+# Workers AI has a free daily allocation on the Workers Free plan.
+# [ai]
+# binding = "AI"
+
+# Secrets (never commit values):
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY
+#
+# Optional vars:
+# [vars]
+# GEMINI_MODEL = "gemini-2.5-flash"
+# GROQ_MODEL = "llama-3.3-70b-versatile"
+# OPENROUTER_MODEL = "openrouter/free"
+# MESH_NODES = '[{"id":"render-1","name":"Render node","kind":"node","url":"https://your-node.onrender.com/health"}]'
