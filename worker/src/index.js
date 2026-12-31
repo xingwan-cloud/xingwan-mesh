@@ -146,7 +146,7 @@ async function probe(node, fetchImpl) {
       method: "GET",
       redirect: "follow",
       signal: controller.signal,
-      headers: { "User-Agent": "xingwan-mesh/" + VERSION + " (+health probe)" },
+      headers: { "User-Agent": "xingwan-mesh/" + VERSION + " (+health probe)", ...(node.url.includes("/dns-query") ? { Accept: "application/dns-json" } : {}) },
     });
     // Drain body so the connection can be released.
     try { await res.arrayBuffer(); } catch {}
