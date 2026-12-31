@@ -276,7 +276,7 @@ async function callOpenRouter(env, messages, fetchImpl) {
 }
 
 async function callWorkersAI(env, messages) {
-  const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+  const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
   const withSystem = messages.some((m) => m.role === "system")
     ? messages
     : [{ role: "system", content: SYSTEM_PROMPT }, ...messages];
