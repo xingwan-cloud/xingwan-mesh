@@ -161,7 +161,7 @@ async function testWorker() {
 
   res = await run("/api/atlas");
   body = await res.json();
-  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 20 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
+  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 31 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
 
 
   // KV stats & heartbeat tests
@@ -193,8 +193,8 @@ async function testWorker() {
   await run("/api/mesh", {}, { MESH_NODES: JSON.stringify([{ id: "a", name: "A", url: "https://ok.example/" }]), MESH_KV: mockKv });
   res = await run("/api/stats", {}, { MESH_KV: mockKv });
   body = await res.json();
-  check("GET /api/stats reflects persisted KV counters",
-    res.status === 200 && body.kvBound === true && body.counters.heartbeats === 1 && body.counters.chatRequests === 1 && body.counters.chatSuccess === 1 && body.counters.byProvider.gemini === 1 && body.counters.meshProbes === 1 && body.heartbeats["wasmer-01"]?.memoryMb === 4.7,
+  check("GET /api/stats reflects persisted KV counters & meshHistory",
+    res.status === 200 && body.kvBound === true && body.counters.heartbeats === 1 && body.counters.chatRequests === 1 && body.counters.chatSuccess === 1 && body.counters.byProvider.gemini === 1 && body.counters.meshProbes === 1 && body.heartbeats["wasmer-01"]?.memoryMb === 4.7 && Array.isArray(body.meshHistory) && body.meshHistory.length === 1 && body.meshHistory[0].reachable === 1,
     JSON.stringify(body.counters));
 
   res = await run("/api/atlas?category=llm");

@@ -374,7 +374,7 @@
     btn.disabled = true;
     btn.textContent = "探测中…";
     dot.classList.add("loading");
-    meta.textContent = "正在从 Cloudflare 边缘实时探测 22 个端点…";
+    meta.textContent = "正在从 Cloudflare 边缘实时探测全部端点…";
 
     try {
       var res = await fetch(api("/api/atlas"), { cache: "no-store" });

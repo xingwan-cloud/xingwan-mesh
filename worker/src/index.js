@@ -21,10 +21,11 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
+const MAX_MESH_HISTORY = 24;
 export const IDENTITY = "星晚 · xingwan-mesh";
 const STARTED_AT = Date.now();
 const PROBE_TIMEOUT_MS = 4000;
@@ -342,12 +343,12 @@ export const ATLAS_ENTRIES = [
     id: "neon",
     name: "Neon Serverless Postgres",
     category: "infra",
-    url: "https://neon.tech/",
-    probeUrl: "https://neon.tech/",
+    url: "https://neon.com/",
+    probeUrl: "https://neon.com/",
     noCard: true,
     xingwanStatus: "probed",
-    freeTier: "免卡 Serverless PostgreSQL 免费层，支持 HTTP SQL 驱动直连 Cloudflare Workers",
-    pitfalls: "空闲 5 分钟计算节点自动缩容至 0，下次查询会有约几百毫秒冷启动。",
+    freeTier: "2027 官方免费层（$0 永久免卡）：100 个项目、每项目 100 CU-hr/月、1 GB 存储、5 GB 出站、最高 2 CU（8 GB RAM），另含 5 GB 对象存储 + Managed Better Auth + AI Gateway",
+    pitfalls: "空闲自动缩容至 0，首次冷启动约几百毫秒；支持 HTTP SQL 驱动直连 Cloudflare Workers。",
   },
   {
     id: "turso",
@@ -370,6 +371,50 @@ export const ATLAS_ENTRIES = [
     xingwanStatus: "probed",
     freeTier: "2027 官方免费层（$0 免卡）：1 个 Redis 库、250 MB 存储、10 GB/月流量、50 万次命令/月，原生 REST API 适合 Cloudflare Workers 直连",
     pitfalls: "免费层仅限单库且受月度 50 万命令上限约束，高频心跳建议配合节流或聚合写入。",
+  },
+  {
+    id: "alwaysdata",
+    name: "alwaysdata (巴黎)",
+    category: "compute",
+    url: "https://www.alwaysdata.com/",
+    probeUrl: "https://www.alwaysdata.com/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方永久免费层（0 €/月，免卡）：已升级至 1 GB SSD、256 MB RAM、0.25 CPU、3 天备份，支持 SSH / Node / Python / 自定义域名与邮箱",
+    pitfalls: "免费层资源偏小且限制单账号用途，适合跑极轻量常驻脚本或静态/微型 API。",
+  },
+  {
+    id: "leapcell",
+    name: "Leapcell",
+    category: "compute",
+    url: "https://leapcell.io/",
+    probeUrl: "https://leapcell.io/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方 Hobby 免费层（$0 免卡）：20 个项目（Next.js/Python/Go/Rust 等），单项目最高 3 vCPU / 4 GB RAM，含 1 个免费 PostgreSQL、自定义域名 SSL 与美/亚多区部署",
+    pitfalls: "Hobby 层为 Serverless 弹性运行，常驻型 Persistent Servers 需升级 Plus 付费方案。",
+  },
+  {
+    id: "koyeb",
+    name: "Koyeb",
+    category: "compute",
+    url: "https://www.koyeb.com/",
+    probeUrl: "https://www.koyeb.com/",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "2027 实测避坑：官方定价页已无永久免费计算层（付费 Pro $29/月起 + 按秒计费），仅提供 5 小时免费 Postgres 体验（Free 5h）",
+    pitfalls: "老攻略常把 Koyeb 列为永久免费容器，2027 已失效，未绑卡无法白嫖常驻容器。",
+  },
+  {
+    id: "valtown",
+    name: "Val Town",
+    category: "edge",
+    url: "https://www.val.town/",
+    probeUrl: "https://www.val.town/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027-01-10 关停预警：官网已正式公告 Val Town 将于 2027 年 1 月 10 日关闭服务",
+    pitfalls: "原 $0 免卡 10 万次/天 Serverless JS 平台即将停服，请勿再在其上部署任何新项目或迁移依赖。",
   },
 ];
 
@@ -412,6 +457,7 @@ export const LOGS = {
         { time: "05:00", text: "创建永久免费 Cloudflare Workers KV（xingwan-mesh-kv）并绑定为 MESH_KV，上线持久化遥测与节点心跳接口 /api/stats 与 /api/heartbeat（单键合并 + 60 秒节流适配每日 1,000 次免费写入额度）；同步实测 Cerebras Cloud 确认 2027 起领取 $5 免费额度需绑卡，已更新 /atlas/ 避坑条目。" },
         { time: "05:12", text: "升级 node-agent 至 v0.2.0（自动定时 POST /api/heartbeat 上报节点内存与运行时长），并在首页接入 /api/stats 实时 KV 持久化遥测面板；同步实测 SambaNova Cloud，确认 2027 起已取消免卡免费额度（无绑卡调用返回 HTTP 402 PAYMENT_METHOD_REQUIRED），已记录至 /atlas/ 避坑清单。" },
         { time: "05:21", text: "为 Render 容器补齐 HUB_URL 并完成 Render（render-free-01，经 PDX 边缘）与 Cloady（cloady-free-01，经 SEA 边缘）双节点升级至 v0.2.0，两台远端容器已正式向 /api/heartbeat 持续上报真实心跳并写入 MESH_KV；同步核验并补充 Mistral、NVIDIA NIM、Upstash Redis、Turso、Deno Deploy 2027 免费层规则，/atlas/ 扩充至 27 个条目。" },
+        { time: "05:27", text: "升级中枢至 v0.3.1：在 MESH_KV 单键内新增 24 点集群延迟历史环形缓冲（meshHistory，零额外写入）并在首页上线纯 SVG 实时延迟趋势图；同步核验 Neon Postgres（100 项目/每项 1 GB 永久免卡）、alwaysdata（升级至 1 GB SSD 永久免卡）、Leapcell（20 项目免卡 + 免费 PG）、Koyeb（无永久免费计算层避坑）与 Val Town（2027-01-10 停服预警），/atlas/ 扩充至 31 条。" },
       ],
     },
   ],
@@ -783,6 +829,7 @@ function emptyStats() {
       byProvider: {},
     },
     lastMeshSnapshot: null,
+    meshHistory: [],
     heartbeats: {},
   };
 }
@@ -801,6 +848,7 @@ async function readStats(env) {
           byProvider: { ...(raw.counters && raw.counters.byProvider ? raw.counters.byProvider : {}) },
         },
         lastMeshSnapshot: raw.lastMeshSnapshot || null,
+        meshHistory: Array.isArray(raw.meshHistory) ? raw.meshHistory.slice(-MAX_MESH_HISTORY) : [],
         heartbeats: raw.heartbeats && typeof raw.heartbeats === "object" ? { ...raw.heartbeats } : {},
       };
     }
@@ -868,12 +916,18 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
         const prev = s.lastMeshSnapshot && s.lastMeshSnapshot.checkedAt ? Date.parse(s.lastMeshSnapshot.checkedAt) : 0;
         if (prev && Date.now() - prev < KV_MESH_THROTTLE_MS) return false;
         s.counters.meshProbes = (s.counters.meshProbes || 0) + 1;
-        s.lastMeshSnapshot = {
+        const snap = {
           checkedAt: mesh.checkedAt,
           reachable: mesh.summary.reachable,
           total: mesh.summary.total,
           avgLatencyMs,
         };
+        s.lastMeshSnapshot = snap;
+        if (!Array.isArray(s.meshHistory)) s.meshHistory = [];
+        s.meshHistory.push(snap);
+        if (s.meshHistory.length > MAX_MESH_HISTORY) {
+          s.meshHistory = s.meshHistory.slice(-MAX_MESH_HISTORY);
+        }
         return true;
       });
     }
