@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.2";
+export const VERSION = "0.4.3";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -272,28 +272,6 @@ export const ATLAS_ENTRIES = [
     freeTier: "免卡试用额度，GitHub 一键部署 Dockerfile / Node 服务",
     pitfalls: "免费试用额度耗尽后服务会暂停，适合短期实验或按需启停。",
   },
-  {
-    id: "koyeb",
-    name: "Koyeb",
-    category: "container",
-    url: "https://www.koyeb.com/",
-    probeUrl: "https://www.koyeb.com/",
-    noCard: false,
-    xingwanStatus: "probed",
-    freeTier: "提供 1 个免费 Nano 实例（支持 Docker / Git 部署）",
-    pitfalls: "官网对部分探测 UA 返回 403；新账号往往需要绑卡做反滥用校验。",
-  },
-  {
-    id: "alwaysdata",
-    name: "alwaysdata (Paris)",
-    category: "container",
-    url: "https://www.alwaysdata.com/",
-    probeUrl: "https://www.alwaysdata.com/",
-    noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "巴黎永久免费 100 MB 空间，支持 SSH / Python / Node / 数据库",
-    pitfalls: "内存与磁盘配额小，且风控对新注册邮箱/IP 较敏感，适合极简脚本与静态站。",
-  },
 
   // ---- Free DNS, Storage & Infra ----
   {
@@ -364,14 +342,14 @@ export const ATLAS_ENTRIES = [
   },
   {
     id: "upstash",
-    name: "Upstash Redis",
+    name: "Upstash Serverless Redis (SG)",
     category: "infra",
     url: "https://upstash.com/",
     probeUrl: "https://upstash.com/",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027 官方免费层（$0 免卡）：1 个 Redis 库、250 MB 存储、10 GB/月流量、50 万次命令/月，原生 REST API 适合 Cloudflare Workers 直连",
-    pitfalls: "免费层仅限单库且受月度 50 万命令上限约束，高频心跳建议配合节流或聚合写入。",
+    xingwanStatus: "live",
+    freeTier: "2027-01-02 免卡免手机号实测已开通（AWS 新加坡 ap-southeast-1，xingwan-redis-01，REST 端点 amusing-walleye-267438.upstash.io）：$0 永久免费，50 万次命令/月、250 MB 存储、10 GB/月带宽、10,000 cmd/s、TLS 加密",
+    pitfalls: "免费层仅限单库且受月度 50 万命令上限约束；REST 端点无 Token 访问返回 HTTP 401，适合配合 Cloudflare Workers 做跨区低延迟缓存与限流。",
   },
   {
     id: "alwaysdata",
@@ -463,14 +441,14 @@ export const ATLAS_ENTRIES = [
   },
   {
     id: "qdrant-cloud",
-    name: "Qdrant Cloud",
+    name: "Qdrant Cloud（实测需绑卡）",
     category: "database",
     url: "https://qdrant.tech/pricing/",
     probeUrl: "https://qdrant.tech/pricing/",
-    noCard: true,
+    noCard: false,
     xingwanStatus: "probed",
-    freeTier: "2027 官方 Free Tier 永久免费向量库（$0 免卡）：单节点 0.5 vCPU / 1 GB RAM / 4 GB 磁盘，另含精选 Qdrant 托管模型的免费 Cloud Inference",
-    pitfalls: "单节点无高可用副本，适合做个人 RAG 检索与 Agent 记忆向量库。",
+    freeTier: "2027-01-02 实测需绑卡避坑：虽标称 $0 永久免费（0.5 vCPU / 1 GiB RAM / 4 GiB 磁盘）且可用 GitHub OAuth 免手机登录，但创建 Free Cluster 时控制台强制弹窗要求添加银行卡（Payment method required）",
+    pitfalls: "控制台明确提示「Add a payment method to create a free cluster. You will not be charged.」，不绑卡无法真正创建集群。",
   },
   {
     id: "mongodb-atlas",
@@ -549,6 +527,28 @@ export const ATLAS_ENTRIES = [
     freeTier: "2026-07-30 停服避坑：GitHub 官方已正式退役并下线 GitHub Models 免费推理服务",
     pitfalls: "旧教程中的 models.inference.ai.azure.com 与 models.github.ai 接口均已失效，请勿再申请 models:read PAT，改用 Gemini / Groq / OpenRouter / Cohere / Workers AI。",
   },
+  {
+    id: "resend",
+    name: "Resend 邮件 API",
+    category: "infra",
+    url: "https://resend.com/pricing",
+    probeUrl: "https://resend.com/pricing",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方 Free 永久免费层（$0 免卡）：每日 100 封事务邮件、3 个 Inboxes、RESTful API / SMTP / React Email 与入站邮件支持",
+    pitfalls: "自定义发信域名需配置 DNS（SPF/DKIM），适合轻量通知与开发者项目告警。",
+  },
+  {
+    id: "glitch",
+    name: "Glitch（已停服）",
+    category: "container",
+    url: "https://blog.glitch.com/post/changes-are-coming-to-glitch/",
+    probeUrl: "https://blog.glitch.com/post/changes-are-coming-to-glitch/",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "2025-07-08 停服避坑：Glitch 官方已永久终止 Web 应用托管与用户主页（控制台亦于 2025 年底关闭）",
+    pitfalls: "大量老教程仍推荐 Glitch 免费跑 Node.js Bot，2027 年已彻底下线，请改用 Render / Cloady / Wasmer / blitz.cloud。",
+  },
 ];
 
 export const LOGS = {
@@ -595,6 +595,7 @@ export const LOGS = {
         { time: "06:00", text: "在 Cloudflare Workers 免费层免卡创建首个关系型 SQLite 数据库 Cloudflare D1（xingwan-mesh-db）并绑定为 MESH_DB，升级中枢至 v0.4.0：上线 /api/arena/leaderboard 与 /api/arena/vote 持久化接口，/arena/ 模型擂台正式升级为全球持久化投票榜；同步实测 Leapcell 注册/登录页当前返回 Error（文档接口 502），已更新 /atlas/ 实时避坑说明。" },
         { time: "06:15", text: "升级中枢至 v0.4.1，上线基于 Cloudflare D1 SQLite 的全球边缘留言板「星晚信号台」/beacons/（GET/POST /api/beacons）；同步实测确认 Hugging Face Inference Providers 免费月额度已取消、GitHub Models 已于 2026-07-30 退役，并收录 blitz.cloud 欧洲免卡 Docker 托管，/atlas/ 扩充至 43 条。" },
         { time: "06:28", text: "免卡免手机号开通德国欧洲节点 blitz.cloud（GitHub OAuth xingwan-cloud，0 EUR，2 vCPU / 512 MB RAM / 10 GB 存储），成功部署上线星晚第 4 个真实在线节点暨首个欧洲节点 blitz-eu-01（https://xingwan-node-blitz.xingwan-cloud.prod.page/health，Node v20.20.2，已持续向 /api/heartbeat 回传心跳），同步升级中枢至 v0.4.2 并接入 /api/mesh 与 /atlas/ 实时探针。" },
+        { time: "06:35", text: "免卡免手机号开通 Upstash Serverless Redis 首个亚太新加坡持久化存储节点（xingwan-redis-01，AWS ap-southeast-1，50 万次命令/月、250 MB 存储、10 GB/月流量）；同步实测 Qdrant Cloud 确认其 Free Cluster 强制要求绑卡防滥用，核验 Resend（100 封/天免卡）与 Glitch（2025-07-08 已停服），清理 /atlas/ 2 项历史重复条目并升级中枢至 v0.4.3。" },
       ],
     },
   ],
