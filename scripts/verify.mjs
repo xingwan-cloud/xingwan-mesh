@@ -217,6 +217,67 @@ async function testWorker() {
   );
   body = await res.json();
   check("POST /api/chat strict=true disables fallback", res.status === 503 && body.ok === false && body.attempts.length === 1 && body.attempts[0].provider === "gemini", JSON.stringify(body.attempts));
+
+  // D1 Arena leaderboard & vote tests (in-memory mock D1)
+  const d1Rows = [];
+  const mockD1 = {
+    prepare(sql) {
+      return {
+        _args: [],
+        bind(...args) { this._args = args; return this; },
+        async run() {
+          if (/INSERT INTO arena_votes/i.test(sql)) {
+            const [provider, model, latency_ms, prompt_len, created_at] = this._args;
+            d1Rows.push({ id: d1Rows.length + 1, provider, model, latency_ms, prompt_len, created_at });
+          }
+          return { success: true };
+        },
+        async all() {
+          if (/GROUP BY provider/i.test(sql)) {
+            const map = new Map();
+            for (const r of d1Rows) {
+              const cur = map.get(r.provider) || { provider: r.provider, votes: 0, sumLat: 0, cntLat: 0, last_voted_at: r.created_at };
+              cur.votes++;
+              if (r.latency_ms != null) { cur.sumLat += r.latency_ms; cur.cntLat++; }
+              if (r.created_at > cur.last_voted_at) cur.last_voted_at = r.created_at;
+              map.set(r.provider, cur);
+            }
+            return {
+              results: [...map.values()].map((c) => ({
+                provider: c.provider,
+                votes: c.votes,
+                avg_latency_ms: c.cntLat ? Math.round(c.sumLat / c.cntLat) : null,
+                last_voted_at: c.last_voted_at,
+              })),
+            };
+          }
+          if (/ORDER BY id DESC/i.test(sql)) {
+            return { results: [...d1Rows].reverse().slice(0, 10) };
+          }
+          return { results: [] };
+        },
+      };
+    },
+  };
+  res = await mod.handleRequest(new Request("https://hub.example/api/health"), { MESH_DB: mockD1 });
+  body = await res.json();
+  check("GET /api/health reports storage.d1 = true", body.storage && body.storage.d1 === true);
+  res = await mod.handleRequest(new Request("https://hub.example/api/arena/vote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: "unknown-llm" }),
+  }), { MESH_DB: mockD1 });
+  check("POST /api/arena/vote rejects invalid provider", res.status === 400);
+  res = await mod.handleRequest(new Request("https://hub.example/api/arena/vote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: "groq", model: "openai/gpt-oss-120b", latencyMs: 420, promptLen: 24 }),
+  }), { MESH_DB: mockD1 });
+  body = await res.json();
+  check("POST /api/arena/vote persists to D1", res.status === 200 && body.recorded === true && body.totalVotes === 1);
+  res = await mod.handleRequest(new Request("https://hub.example/api/arena/leaderboard"), { MESH_DB: mockD1 });
+  body = await res.json();
+  check("GET /api/arena/leaderboard aggregates D1 rows", res.status === 200 && body.d1Bound === true && body.leaderboard[0].provider === "groq" && body.leaderboard[0].votes === 1 && body.leaderboard[0].avgLatencyMs === 420);
 }
 
 // ---------- portal ----------

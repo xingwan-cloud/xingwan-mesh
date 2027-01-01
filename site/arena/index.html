@@ -178,7 +178,10 @@
   <section class="grid" id="arena-grid" aria-live="polite"></section>
 
   <section class="card score-box">
-    <div>🏆 本次会话盲测/点赞榜（仅保存在本地浏览器）：</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;width:100%;">
+      <span>🏆 全球持久化点赞榜（Cloudflare D1 SQLite）：</span>
+      <span id="score-meta" style="font-size:12px;color:var(--muted);">加载榜单中…</span>
+    </div>
     <div class="score-pills" id="score-pills"></div>
   </section>
 
@@ -204,6 +207,9 @@
     results: {},
     order: PROVIDERS.map(function (p) { return p.id; }),
     votes: { gemini: 0, groq: 0, openrouter: 0, cohere: 0, "workers-ai": 0 },
+    avgLatency: {},
+    totalVotes: 0,
+    d1Bound: false,
     roundVoted: null
   };
 
@@ -234,11 +240,48 @@
     return out;
   }
 
+  function applyLeaderboard(data) {
+    if (!data || !Array.isArray(data.leaderboard)) return;
+    state.d1Bound = Boolean(data.d1Bound);
+    state.totalVotes = Number(data.totalVotes) || 0;
+    for (var i = 0; i < data.leaderboard.length; i++) {
+      var row = data.leaderboard[i];
+      state.votes[row.provider] = Number(row.votes) || 0;
+      state.avgLatency[row.provider] = row.avgLatencyMs != null ? Number(row.avgLatencyMs) : null;
+    }
+    renderScores();
+  }
+
+  async function loadLeaderboard() {
+    try {
+      var res = await fetch("/api/arena/leaderboard");
+      var data = await res.json();
+      if (res.ok && data.ok) {
+        applyLeaderboard(data);
+        return;
+      }
+    } catch (e) {}
+    var meta = $("score-meta");
+    if (meta) meta.textContent = "本地模式";
+  }
+
   function renderScores() {
     var el = $("score-pills");
-    el.innerHTML = PROVIDERS.map(function (p) {
-      return '<span class="pill">' + esc(p.label.split(" ")[0]) + ': <b>' + (state.votes[p.id] || 0) + '</b> 票</span>';
+    var sorted = PROVIDERS.slice().sort(function (a, b) {
+      return (state.votes[b.id] || 0) - (state.votes[a.id] || 0);
+    });
+    el.innerHTML = sorted.map(function (p) {
+      var v = state.votes[p.id] || 0;
+      var lat = state.avgLatency[p.id];
+      var latStr = lat != null ? (' · ' + lat + 'ms') : '';
+      return '<span class="pill">' + esc(p.label.split(" ")[0]) + ': <b>' + v + '</b> 票' + latStr + '</span>';
     }).join("");
+    var meta = $("score-meta");
+    if (meta) {
+      meta.textContent = state.d1Bound
+        ? ('D1 已连接 · 累计 ' + state.totalVotes + ' 票')
+        : ('本地会话模式 · ' + state.totalVotes + ' 票');
+    }
   }
 
   function renderBars() {
@@ -439,10 +482,10 @@
     var vBtn = e.target.closest("[data-vote]");
     if (vBtn) {
       var id = vBtn.getAttribute("data-vote");
-      if (state.roundVoted === id) return;
-      if (state.roundVoted) state.votes[state.roundVoted] = Math.max(0, (state.votes[state.roundVoted] || 0) - 1);
+      if (state.roundVoted) return;
       state.roundVoted = id;
       state.votes[id] = (state.votes[id] || 0) + 1;
+      state.totalVotes += 1;
       if (state.blind && !state.revealed) {
         state.revealed = true;
         $("reveal-btn").style.display = "none";
@@ -450,6 +493,19 @@
       renderScores();
       renderGrid();
       renderBars();
+      var r = state.results[id] || {};
+      fetch("/api/arena/vote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: id,
+          model: r.model || null,
+          latencyMs: typeof r.ms === "number" ? r.ms : null,
+          promptLen: ($("prompt").value || "").trim().length
+        })
+      }).then(function (res) { return res.json(); })
+        .then(function (data) { if (data && data.ok) applyLeaderboard(data); })
+        .catch(function () {});
       return;
     }
     var cBtn = e.target.closest("[data-copy]");
@@ -467,6 +523,7 @@
 
   renderScores();
   renderGrid();
+  loadLeaderboard();
 })();
 </script>
 </body>

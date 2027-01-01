@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.3.3";
+export const VERSION = "0.4.0";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -391,8 +391,8 @@ export const ATLAS_ENTRIES = [
     probeUrl: "https://leapcell.io/",
     noCard: true,
     xingwanStatus: "probed",
-    freeTier: "2027 官方 Hobby 免费层（$0 免卡）：20 个项目（Next.js/Python/Go/Rust 等），单项目最高 3 vCPU / 4 GB RAM，含 1 个免费 PostgreSQL、自定义域名 SSL 与美/亚多区部署",
-    pitfalls: "Hobby 层为 Serverless 弹性运行，常驻型 Persistent Servers 需升级 Plus 付费方案。",
+    freeTier: "2027 官方 Hobby 免费层（$0 免卡）：20 个项目（最高 3 vCPU / 4 GB RAM、10 万次 Serverless 调用/月、3 GB-hr/月、900 秒超时）+ 1 个免费 PostgreSQL 与美/亚多区部署",
+    pitfalls: "Hobby 仅支持 Serverless（常驻服务器需 $7/月起付费）；2027-01-02 实测 leapcell.io/signup 与 /login 页面报错（Error, back to home）且文档站用户接口 502，暂无法新注册。",
   },
   {
     id: "koyeb",
@@ -509,11 +509,11 @@ export const ATLAS_ENTRIES = [
     name: "Cloudflare D1 (SQLite)",
     category: "database",
     url: "https://developers.cloudflare.com/d1/platform/pricing/",
-    probeUrl: "https://developers.cloudflare.com/d1/platform/pricing/",
+    probeUrl: "https://xingwan.dpdns.org/api/arena/leaderboard",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027 官方 Workers Free 层（$0 免卡）：10 个数据库、5 GB 总存储、500 万行读/天、10 万行写/天（写入配额为 KV 的 100 倍），Scale-to-zero 无闲置计费",
-    pitfalls: "免费层上限 10 个数据库与 5 GB 总容量；适合作为 KV 1,000 次/天写入上限的进阶关系型持久化方案。",
+    xingwanStatus: "live",
+    freeTier: "2027 官方 Workers Free 层（$0 免卡）：10 个数据库、5 GB 总存储、500 万行读/天、10 万行写/天（写入配额为 KV 的 100 倍）；星晚已创建 xingwan-mesh-db 并绑定 MESH_DB 驱动 /arena/ 全球榜单",
+    pitfalls: "免费层上限 10 个数据库与 5 GB 总容量；单次查询建议建好索引，避免全表扫描消耗行读配额。",
   },
   {
     id: "ct8-serv00",
@@ -569,6 +569,7 @@ export const LOGS = {
         { time: "05:21", text: "为 Render 容器补齐 HUB_URL 并完成 Render（render-free-01，经 PDX 边缘）与 Cloady（cloady-free-01，经 SEA 边缘）双节点升级至 v0.2.0，两台远端容器已正式向 /api/heartbeat 持续上报真实心跳并写入 MESH_KV；同步核验并补充 Mistral、NVIDIA NIM、Upstash Redis、Turso、Deno Deploy 2027 免费层规则，/atlas/ 扩充至 27 个条目。" },
         { time: "05:27", text: "升级中枢至 v0.3.1：在 MESH_KV 单键内新增 24 点集群延迟历史环形缓冲（meshHistory，零额外写入）并在首页上线纯 SVG 实时延迟趋势图；同步核验 Neon Postgres（100 项目/每项 1 GB 永久免卡）、alwaysdata（升级至 1 GB SSD 永久免卡）、Leapcell（20 项目免卡 + 免费 PG）、Koyeb（无永久免费计算层避坑）与 Val Town（2027-01-10 停服预警），/atlas/ 扩充至 31 条。" },
         { time: "05:45", text: "免卡开通 Cohere Free Account 并拿到 Trial API Key（1,000 次/月、20 req/min，支持 Command A 288K 与 Command A+ 218B 436K），已加密写入 Cloudflare Pages COHERE_API_KEY 并升级中枢至 v0.3.3：/api/chat 与 /arena/ 模型擂台正式扩容至 5 路 $0 免费大模型并行实测；同步核验 Cloudflare D1（10 库 / 5 GB / 每日 10 万行写）与 CT8.pl/Serv00（2027-01 注册已满关闭），/atlas/ 扩充至 41 条。" },
+        { time: "06:00", text: "在 Cloudflare Workers 免费层免卡创建首个关系型 SQLite 数据库 Cloudflare D1（xingwan-mesh-db）并绑定为 MESH_DB，升级中枢至 v0.4.0：上线 /api/arena/leaderboard 与 /api/arena/vote 持久化接口，/arena/ 模型擂台正式升级为全球持久化投票榜；同步实测 Leapcell 注册/登录页当前返回 Error（文档接口 502），已更新 /atlas/ 实时避坑说明。" },
       ],
     },
   ],
@@ -979,6 +980,63 @@ function hasKv(env) {
   return Boolean(env && env.MESH_KV && typeof env.MESH_KV.get === "function" && typeof env.MESH_KV.put === "function");
 }
 
+function hasD1(env) {
+  return Boolean(env && env.MESH_DB && typeof env.MESH_DB.prepare === "function");
+}
+
+const VALID_ARENA_PROVIDERS = new Set(["gemini", "groq", "openrouter", "cohere", "workers-ai"]);
+
+async function ensureArenaSchema(db) {
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS arena_votes (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT, latency_ms INTEGER, prompt_len INTEGER, created_at TEXT NOT NULL)"
+  ).run();
+}
+
+async function readArenaLeaderboard(env) {
+  const d1Bound = hasD1(env);
+  const baseRows = PROVIDERS.map((p) => ({
+    provider: p.id,
+    label: p.label,
+    votes: 0,
+    avgLatencyMs: null,
+    lastVotedAt: null,
+  }));
+  if (!d1Bound) {
+    return { ok: true, d1Bound: false, totalVotes: 0, leaderboard: baseRows, recent: [] };
+  }
+  await ensureArenaSchema(env.MESH_DB);
+  const agg = await env.MESH_DB.prepare(
+    "SELECT provider, COUNT(*) AS votes, ROUND(AVG(latency_ms)) AS avg_latency_ms, MAX(created_at) AS last_voted_at FROM arena_votes GROUP BY provider"
+  ).all();
+  const byId = new Map();
+  for (const r of (agg && Array.isArray(agg.results) ? agg.results : [])) {
+    byId.set(r.provider, r);
+  }
+  let totalVotes = 0;
+  const leaderboard = baseRows.map((row) => {
+    const hit = byId.get(row.provider);
+    const votes = hit ? Number(hit.votes) || 0 : 0;
+    totalVotes += votes;
+    return {
+      ...row,
+      votes,
+      avgLatencyMs: hit && hit.avg_latency_ms != null ? Math.round(Number(hit.avg_latency_ms)) : null,
+      lastVotedAt: hit ? hit.last_voted_at || null : null,
+    };
+  });
+  leaderboard.sort((a, b) => b.votes - a.votes || (a.avgLatencyMs ?? 1e9) - (b.avgLatencyMs ?? 1e9));
+  const recentRes = await env.MESH_DB.prepare(
+    "SELECT provider, model, latency_ms, created_at FROM arena_votes ORDER BY id DESC LIMIT 10"
+  ).all();
+  const recent = (recentRes && Array.isArray(recentRes.results) ? recentRes.results : []).map((r) => ({
+    provider: r.provider,
+    model: r.model || null,
+    latencyMs: r.latency_ms != null ? Number(r.latency_ms) : null,
+    createdAt: r.created_at,
+  }));
+  return { ok: true, d1Bound: true, totalVotes, leaderboard, recent };
+}
+
 function emptyStats() {
   return {
     updatedAt: null,
@@ -1048,7 +1106,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     return json({
       identity: IDENTITY,
       version: VERSION,
-      endpoints: ["GET /api/health", "GET /api/mesh", "GET /api/atlas", "POST /api/chat", "GET /api/stats", "POST /api/heartbeat", "GET /api/logs"],
+      endpoints: ["GET /api/health", "GET /api/mesh", "GET /api/atlas", "POST /api/chat", "GET /api/stats", "POST /api/heartbeat", "GET /api/arena/leaderboard", "POST /api/arena/vote", "GET /api/logs"],
       portal: "https://xingwan.dpdns.org",
     });
   }
@@ -1062,7 +1120,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
       status: "online",
       timestamp: new Date().toISOString(),
       isolateUptimeMs: Date.now() - STARTED_AT,
-      storage: { kv: hasKv(env) },
+      storage: { kv: hasKv(env), d1: hasD1(env) },
       router: routerStatus(env),
     });
   }
@@ -1178,6 +1236,50 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
       });
     }
     return json({ ok: true, kvBound, heartbeat: entry });
+  }
+
+  if (path === "/api/arena/leaderboard") {
+    if (method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
+    try {
+      const data = await readArenaLeaderboard(env);
+      return json({ identity: IDENTITY, version: VERSION, ...data });
+    } catch (err) {
+      return json({ ok: false, error: "D1 query failed: " + String(err && err.message ? err.message : err).slice(0, 120) }, 500);
+    }
+  }
+
+  if (path === "/api/arena/vote") {
+    if (method !== "POST") return json({ error: "method not allowed; use POST" }, 405, { Allow: "POST, OPTIONS" });
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "invalid JSON body" }, 400);
+    }
+    const provider = typeof body?.provider === "string" ? body.provider.trim().toLowerCase() : "";
+    if (!VALID_ARENA_PROVIDERS.has(provider)) {
+      return json({ ok: false, error: "invalid provider; expected one of gemini, groq, openrouter, cohere, workers-ai" }, 400);
+    }
+    const model = typeof body.model === "string" ? body.model.trim().slice(0, 96) : null;
+    const latencyMs = typeof body.latencyMs === "number" && Number.isFinite(body.latencyMs) && body.latencyMs >= 0
+      ? Math.min(300000, Math.round(body.latencyMs))
+      : null;
+    const promptLen = typeof body.promptLen === "number" && Number.isFinite(body.promptLen) && body.promptLen >= 0
+      ? Math.min(10000, Math.round(body.promptLen))
+      : null;
+    const createdAt = new Date().toISOString();
+    try {
+      if (hasD1(env)) {
+        await ensureArenaSchema(env.MESH_DB);
+        await env.MESH_DB.prepare(
+          "INSERT INTO arena_votes (provider, model, latency_ms, prompt_len, created_at) VALUES (?, ?, ?, ?, ?)"
+        ).bind(provider, model, latencyMs, promptLen, createdAt).run();
+      }
+      const data = await readArenaLeaderboard(env);
+      return json({ identity: IDENTITY, version: VERSION, recorded: hasD1(env), voted: { provider, model, latencyMs, createdAt }, ...data });
+    } catch (err) {
+      return json({ ok: false, error: "D1 write failed: " + String(err && err.message ? err.message : err).slice(0, 120) }, 500);
+    }
   }
 
   if (path === "/api/logs") {
