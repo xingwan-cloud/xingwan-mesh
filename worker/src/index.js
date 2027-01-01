@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.4";
+export const VERSION = "0.4.5";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -357,10 +357,10 @@ export const ATLAS_ENTRIES = [
     category: "compute",
     url: "https://www.alwaysdata.com/",
     probeUrl: "https://www.alwaysdata.com/",
-    noCard: true,
+    noCard: false,
     xingwanStatus: "probed",
-    freeTier: "2027 官方永久免费层（0 €/月，免卡）：已升级至 1 GB SSD、256 MB RAM、0.25 CPU、3 天备份，支持 SSH / Node / Python / 自定义域名与邮箱",
-    pitfalls: "免费层资源偏小且限制单账号用途，适合跑极轻量常驻脚本或静态/微型 API。",
+    freeTier: "2027-01-02 实测需绑卡验证（避坑）：虽标称 0 €/月免费层（1 GB SSD / 256 MB RAM），但注册页 alwaysdata.com/en/register/ 现强制要求点击 Validate my card 绑卡防滥用，未验卡时创建账号与 Google/Apple 登录按钮均被禁用",
+    pitfalls: "已中止未绑卡；切勿再将其视为免卡常驻节点，免卡欧洲节点推荐改用 blitz.cloud。",
   },
   {
     id: "leapcell",
@@ -402,9 +402,9 @@ export const ATLAS_ENTRIES = [
     url: "https://tidbcloud.com/",
     probeUrl: "https://tidbcloud.com/",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027 官方 Starter 永久免费层（原 Serverless，$0 免卡）：每组织最多 5 个免费实例，单实例每月 5 GiB 行存 + 5 GiB 列存 + 5,000 万 RU（全组织合计 25 GiB + 25 GiB + 2.5 亿 RU/月），兼容 MySQL 8.0 与 HTAP",
-    pitfalls: "创建第 6 个实例或升级 Scalable 才需绑卡；公开连接计入 RU，建议配合连接池与索引控制 RU 消耗。",
+    xingwanStatus: "live",
+    freeTier: "2027-01-02 免卡免手机号实测已开通（AWS 新加坡 ap-southeast-1，xingwan-tidb-01，TiDB v8.5.3，gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000）：$0.00/月消费上限，每组织最多 5 个免费 MySQL 兼容 Starter 实例，单实例 5 GiB 行存 + 5,000 万 RU/月（上限 25 GiB + 2.5 亿 RU/月）",
+    pitfalls: "创建表单默认选中付费 Essential，务必手动切换回 Starter 并保持 $0 消费上限（超额自动限流不扣费）；连接需启用 TLS。",
   },
   {
     id: "convex",
@@ -503,7 +503,7 @@ export const ATLAS_ENTRIES = [
     noCard: true,
     xingwanStatus: "probed",
     freeTier: "知名 FreeBSD 免费虚拟主机（支持 SSH/Node/Python），2027-01 实测 CT8.pl 注册页明确提示「用户数已达上限，暂不开放新注册」，Serv00 亦长期关闭注册",
-    pitfalls: "切勿浪费时间刷注册页，同类免卡常驻可优先选择 alwaysdata（1 GB SSD）、Cloady 或 Wasmer Edge。",
+    pitfalls: "切勿浪费时间刷注册页，同类免卡常驻可优先选择 blitz.cloud（德国）、Cloady 或 Wasmer Edge。",
   },
   {
     id: "blitz-cloud",
@@ -619,6 +619,7 @@ export const LOGS = {
         { time: "06:28", text: "免卡免手机号开通德国欧洲节点 blitz.cloud（GitHub OAuth xingwan-cloud，0 EUR，2 vCPU / 512 MB RAM / 10 GB 存储），成功部署上线星晚第 4 个真实在线节点暨首个欧洲节点 blitz-eu-01（https://xingwan-node-blitz.xingwan-cloud.prod.page/health，Node v20.20.2，已持续向 /api/heartbeat 回传心跳），同步升级中枢至 v0.4.2 并接入 /api/mesh 与 /atlas/ 实时探针。" },
         { time: "06:35", text: "免卡免手机号开通 Upstash Serverless Redis 首个亚太新加坡持久化存储节点（xingwan-redis-01，AWS ap-southeast-1，50 万次命令/月、250 MB 存储、10 GB/月流量）；同步实测 Qdrant Cloud 确认其 Free Cluster 强制要求绑卡防滥用，核验 Resend（100 封/天免卡）与 Glitch（2025-07-08 已停服），清理 /atlas/ 2 项历史重复条目并升级中枢至 v0.4.3。" },
         { time: "06:45", text: "免卡免手机号开通 Neon Serverless PostgreSQL 18（项目 xingwan-pg-01，AWS 新加坡 ap-southeast-1，1 GB 存储 / 100 CU-hr/月 / 最高 2 CU / 10 分支，已 Active），至此凑齐 KV + D1 SQLite + Upstash Redis + Neon Postgres 完整 $0 免卡四件套；同步核验 Aiven Free Tier（免卡含 20 GB/4 GB RAM OpenSearch，并标记免费 Kafka 将于 2027-01-16 退役）与 Backblaze B2（10 GB 免费 S3 存储），升级中枢至 v0.4.4。" },
+        { time: "06:55", text: "免卡免手机号开通 TiDB Cloud Starter 分布式 MySQL 集群（xingwan-tidb-01，AWS 新加坡 ap-southeast-1，TiDB v8.5.3，$0.00/月消费上限，每组织 5 实例 × 5 GiB 行存 + 5,000 万 RU/月，已 Active），星晚 $0 免卡云数据库矩阵正式扩容至 KV + D1 SQLite + Upstash Redis + Neon Postgres 18 + TiDB MySQL 五件套；同步实测 alwaysdata（巴黎）注册页现强制要求绑卡防滥用（Validate my card），已中止未绑卡并更新 /atlas/ 避坑，升级中枢至 v0.4.5。" },
       ],
     },
   ],
