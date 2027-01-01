@@ -145,6 +145,28 @@ export const ATLAS_ENTRIES = [
     freeTier: "2027-01 实测已取消免卡免费额度；Developer 层限 20M tokens/天，需绑卡预购额度",
     pitfalls: "2027-01 实测避坑：官方套餐页与限流文档均明确要求绑定支付方式并预购额度才能调用 API，无绑卡请求直接返回 HTTP 402 PAYMENT_METHOD_REQUIRED。",
   },
+  {
+    id: "mistral",
+    name: "Mistral La Plateforme (Experiment)",
+    category: "llm",
+    url: "https://console.mistral.ai/",
+    probeUrl: "https://api.mistral.ai/v1/models",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "免卡 Experiment 实验层（OpenAI 兼容，覆盖 Mistral Large 3 / Small / Codestral，约 1 req/s、500K TPM、最高 1B tokens/月）",
+    pitfalls: "2027-01 实测：虽免绑卡但强制要求手机号短信验证；且默认输入输出可能用于模型训练，需在 Admin Console 手动关闭。",
+  },
+  {
+    id: "nvidia-nim",
+    name: "NVIDIA NIM (build.nvidia.com)",
+    category: "llm",
+    url: "https://build.nvidia.com/",
+    probeUrl: "https://integrate.api.nvidia.com/v1/models",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "免卡免费原型 API（OpenAI 兼容 integrate.api.nvidia.com/v1，含 Nemotron 3 Ultra 550B / 3.5 Super VL / DeepSeek V4.1 Flash 等，无期限速率限制）",
+    pitfalls: "2025-09 起已取消旧版 1000 credits 制度改为限速原型层；新账号可能触发短信验证，且协议仅限原型/研究测试不可商用生产。",
+  },
 
   // ---- Edge & Serverless ----
   {
@@ -188,7 +210,7 @@ export const ATLAS_ENTRIES = [
     probeUrl: "https://deno.com/deploy",
     noCard: true,
     xingwanStatus: "probed",
-    freeTier: "全球边缘 V8 Isolate 运行时，免费层含百万级请求与 Deno KV",
+    freeTier: "2027 官方免费层（$0 免卡）：100 万请求/月、20 GiB 出站、10 hr 活跃 CPU、150 GiB-hr 内存（768 MB，闲置 20–30 秒自动缩容至零）、5 自定义域名、10 GiB 修订存储",
     pitfalls: "需使用 Web 标准 / Deno API，部分原生 Node 模块不可用。",
   },
   {
@@ -335,8 +357,19 @@ export const ATLAS_ENTRIES = [
     probeUrl: "https://turso.tech/",
     noCard: true,
     xingwanStatus: "probed",
-    freeTier: "边缘分布式 SQLite（libSQL），免卡免费层支持 HTTP API，契合轻量 Agent 记忆库",
+    freeTier: "2027 官方免费层（$0 免卡）：100 个数据库、5 GB 存储、5 亿行读/月、1,000 万行写/月，支持 HTTP API，契合轻量 Agent 记忆库",
     pitfalls: "免费层有月度读写行数上限，高频写入场景需做好本地缓存或批量提交。",
+  },
+  {
+    id: "upstash",
+    name: "Upstash Redis",
+    category: "infra",
+    url: "https://upstash.com/",
+    probeUrl: "https://upstash.com/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方免费层（$0 免卡）：1 个 Redis 库、250 MB 存储、10 GB/月流量、50 万次命令/月，原生 REST API 适合 Cloudflare Workers 直连",
+    pitfalls: "免费层仅限单库且受月度 50 万命令上限约束，高频心跳建议配合节流或聚合写入。",
   },
 ];
 
@@ -378,6 +411,7 @@ export const LOGS = {
         { time: "04:53", text: "在 Wasmer Edge 永久免费 Hobby 层（免卡，100 万请求/月、150 GB 出站、100 应用、10 数据库）通过 node-base + QuickJS 成功部署上线第 3 个 live node-agent（xingwan-node-wasmer，https://xingwan-node-wasmer.wasmer.app/health，堆内存仅 ~4.7 MB），并同步更新 Runway (Berlin) 2027 免费层规格（0.5 CPU / 128 MB，3 应用不休眠）。" },
         { time: "05:00", text: "创建永久免费 Cloudflare Workers KV（xingwan-mesh-kv）并绑定为 MESH_KV，上线持久化遥测与节点心跳接口 /api/stats 与 /api/heartbeat（单键合并 + 60 秒节流适配每日 1,000 次免费写入额度）；同步实测 Cerebras Cloud 确认 2027 起领取 $5 免费额度需绑卡，已更新 /atlas/ 避坑条目。" },
         { time: "05:12", text: "升级 node-agent 至 v0.2.0（自动定时 POST /api/heartbeat 上报节点内存与运行时长），并在首页接入 /api/stats 实时 KV 持久化遥测面板；同步实测 SambaNova Cloud，确认 2027 起已取消免卡免费额度（无绑卡调用返回 HTTP 402 PAYMENT_METHOD_REQUIRED），已记录至 /atlas/ 避坑清单。" },
+        { time: "05:21", text: "为 Render 容器补齐 HUB_URL 并完成 Render（render-free-01，经 PDX 边缘）与 Cloady（cloady-free-01，经 SEA 边缘）双节点升级至 v0.2.0，两台远端容器已正式向 /api/heartbeat 持续上报真实心跳并写入 MESH_KV；同步核验并补充 Mistral、NVIDIA NIM、Upstash Redis、Turso、Deno Deploy 2027 免费层规则，/atlas/ 扩充至 27 个条目。" },
       ],
     },
   ],
