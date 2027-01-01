@@ -110,7 +110,7 @@ async function testWorker() {
 
   res = await run("/api/mesh");
   body = await res.json();
-  check("mesh default inventory", body.nodes.length === 10 && body.nodes.some((n) => n.name.includes("xingwan.dpdns.org")), body.nodes.length + " nodes");
+  check("mesh default inventory", body.nodes.length === 11 && body.nodes.some((n) => n.name.includes("xingwan.dpdns.org")), body.nodes.length + " nodes");
 
   // chat: no keys
   res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }), headers: { "content-type": "application/json" } });

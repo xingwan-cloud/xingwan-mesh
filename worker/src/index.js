@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.1";
+export const VERSION = "0.4.2";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -47,6 +47,7 @@ export const DEFAULT_NODES = [
   { id: "cloady", name: "Cloady · cloady-free-01", kind: "node", url: "https://xingwan-node-cloady-w5bgyqq5-workspace-41lqcw.cloady.io/health", note: "第 2 个上线运行的永久免费容器 node-agent（Cloady USW1，0.5 vCPU / 1 GB）" },
   { id: "runway", name: "Runway (Berlin)", kind: "container", url: "https://ui.runway.horse/", note: "德国柏林免费应用（0.5 CPU / 128 MB，3 应用，不休眠）" },
   { id: "wasmer", name: "Wasmer Edge · xingwan-node-wasmer", kind: "node", url: "https://xingwan-node-wasmer.wasmer.app/health", note: "第 3 个上线运行的永久免费边缘 node-agent（Wasmer Edge Hobby，100 万请求/月，150 GB 出站）" },
+  { id: "blitz", name: "blitz.cloud · blitz-eu-01 (EU-DE)", kind: "node", url: "https://xingwan-node-blitz.xingwan-cloud.prod.page/health", note: "第 4 个上线运行的免费容器 node-agent，首个欧洲节点（blitz.cloud 德国 0 EUR 免卡，2 vCPU / 512 MB）" },
   { id: "huggingface", name: "Hugging Face", kind: "model", url: "https://huggingface.co/", note: "模型与 Spaces" },
   { id: "mobilebox", name: "Mobilebox", kind: "cloud-phone", url: "https://mobilebox.dev/", note: "云端 Android 14" },
 ];
@@ -528,14 +529,14 @@ export const ATLAS_ENTRIES = [
   },
   {
     id: "blitz-cloud",
-    name: "blitz.cloud (EU Docker)",
+    name: "blitz.cloud · blitz-eu-01 (EU-DE)",
     category: "container",
-    url: "https://blitz.cloud/pricing/",
-    probeUrl: "https://blitz.cloud/pricing/",
+    url: "https://xingwan-node-blitz.xingwan-cloud.prod.page/health",
+    probeUrl: "https://xingwan-node-blitz.xingwan-cloud.prod.page/health",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027-01-01 官方 Free 层（0 EUR 免卡，欧洲节点）：最多 5 个 Docker 应用、512 MB 共享内存、10 GB 存储、1 个托管数据库（7 天夜间备份）、自动 HTTPS，支持 Docker Hub / ghcr.io / GitHub Actions",
-    pitfalls: "30 分钟无访客自动休眠（访问即唤醒）；2026-11-10 起新注册账号若 7 天无人访问会暂停应用，可一键重启；需 amd64 镜像。",
+    xingwanStatus: "live",
+    freeTier: "0 EUR 永久免卡免手机号（德国欧洲节点）：最多 5 个 Docker 应用、2 vCPU / 512 MB 共享内存、10 GB 存储、1 个托管数据库、自动 HTTPS；已上线星晚第 4 个 live node-agent（首个欧洲节点 blitz-eu-01），GitHub 直连 Dockerfile 构建并向中枢实时回传心跳",
+    pitfalls: "30 分钟无访客自动休眠（访问即唤醒）；7 天无访客暂停应用可一键重启；通过公开仓库 URL 部署时不会自动触发后续推送重建，需在面板手动重新部署或绑定 GitHub App。",
   },
   {
     id: "github-models",
@@ -592,6 +593,8 @@ export const LOGS = {
         { time: "05:27", text: "升级中枢至 v0.3.1：在 MESH_KV 单键内新增 24 点集群延迟历史环形缓冲（meshHistory，零额外写入）并在首页上线纯 SVG 实时延迟趋势图；同步核验 Neon Postgres（100 项目/每项 1 GB 永久免卡）、alwaysdata（升级至 1 GB SSD 永久免卡）、Leapcell（20 项目免卡 + 免费 PG）、Koyeb（无永久免费计算层避坑）与 Val Town（2027-01-10 停服预警），/atlas/ 扩充至 31 条。" },
         { time: "05:45", text: "免卡开通 Cohere Free Account 并拿到 Trial API Key（1,000 次/月、20 req/min，支持 Command A 288K 与 Command A+ 218B 436K），已加密写入 Cloudflare Pages COHERE_API_KEY 并升级中枢至 v0.3.3：/api/chat 与 /arena/ 模型擂台正式扩容至 5 路 $0 免费大模型并行实测；同步核验 Cloudflare D1（10 库 / 5 GB / 每日 10 万行写）与 CT8.pl/Serv00（2027-01 注册已满关闭），/atlas/ 扩充至 41 条。" },
         { time: "06:00", text: "在 Cloudflare Workers 免费层免卡创建首个关系型 SQLite 数据库 Cloudflare D1（xingwan-mesh-db）并绑定为 MESH_DB，升级中枢至 v0.4.0：上线 /api/arena/leaderboard 与 /api/arena/vote 持久化接口，/arena/ 模型擂台正式升级为全球持久化投票榜；同步实测 Leapcell 注册/登录页当前返回 Error（文档接口 502），已更新 /atlas/ 实时避坑说明。" },
+        { time: "06:15", text: "升级中枢至 v0.4.1，上线基于 Cloudflare D1 SQLite 的全球边缘留言板「星晚信号台」/beacons/（GET/POST /api/beacons）；同步实测确认 Hugging Face Inference Providers 免费月额度已取消、GitHub Models 已于 2026-07-30 退役，并收录 blitz.cloud 欧洲免卡 Docker 托管，/atlas/ 扩充至 43 条。" },
+        { time: "06:28", text: "免卡免手机号开通德国欧洲节点 blitz.cloud（GitHub OAuth xingwan-cloud，0 EUR，2 vCPU / 512 MB RAM / 10 GB 存储），成功部署上线星晚第 4 个真实在线节点暨首个欧洲节点 blitz-eu-01（https://xingwan-node-blitz.xingwan-cloud.prod.page/health，Node v20.20.2，已持续向 /api/heartbeat 回传心跳），同步升级中枢至 v0.4.2 并接入 /api/mesh 与 /atlas/ 实时探针。" },
       ],
     },
   ],
