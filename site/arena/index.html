@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content="星晚模型擂台 — 并行实测 4 路免费大模型 API 的真实响应延迟、吞吐与回答质量。" />
+<meta name="description" content="星晚模型擂台 — 并行实测 5 路免费大模型 API 的真实响应延迟、吞吐与回答质量。" />
 <meta name="theme-color" content="#1a1030" />
 <title>星晚模型擂台 · Free LLM Arena</title>
 <style>
@@ -150,12 +150,13 @@
       <button type="button" class="chip-btn" data-prompt="如果预算为 $0 且不能绑信用卡，你会如何组合免费云资源搭建一个带数据库的个人后端？给出3个具体组件。">☁️ $0 免卡架构方案</button>
       <button type="button" class="chip-btn" data-prompt="以「凌晨五点的服务器机房」为题写一首三行俳句，带一点科幻浪漫感。">🌌 凌晨五点机房俳句</button>
     </div>
-    <textarea id="prompt" placeholder="输入你想让 4 个免费大模型同台竞技的问题…（Ctrl/Cmd + Enter 立即开赛）"></textarea>
+    <textarea id="prompt" placeholder="输入你想让 5 个免费大模型同台竞技的问题…（Ctrl/Cmd + Enter 立即开赛）"></textarea>
     <div class="controls">
       <div class="toggles" id="provider-toggles">
         <label><input type="checkbox" value="gemini" checked /> Gemini</label>
         <label><input type="checkbox" value="groq" checked /> Groq</label>
         <label><input type="checkbox" value="openrouter" checked /> OpenRouter :free</label>
+        <label><input type="checkbox" value="cohere" checked /> Cohere</label>
         <label><input type="checkbox" value="workers-ai" checked /> Workers AI</label>
         <label title="隐藏模型名称，投票后揭晓"><input type="checkbox" id="blind-mode" /> 盲测模式</label>
       </div>
@@ -192,6 +193,7 @@
     { id: "gemini", label: "Google AI Studio · Gemini", hint: "免费直连 · 通用推理" },
     { id: "groq", label: "Groq LPU", hint: "LPU 极速推理 · OpenAI 兼容" },
     { id: "openrouter", label: "OpenRouter (:free)", hint: "免费模型自动路由" },
+    { id: "cohere", label: "Cohere · Command A", hint: "288K 上下文 · 1000 次/月免卡" },
     { id: "workers-ai", label: "Cloudflare Workers AI", hint: "边缘原生命中 · 10k neurons/日" }
   ];
 
@@ -201,7 +203,7 @@
     revealed: false,
     results: {},
     order: PROVIDERS.map(function (p) { return p.id; }),
-    votes: { gemini: 0, groq: 0, openrouter: 0, "workers-ai": 0 },
+    votes: { gemini: 0, groq: 0, openrouter: 0, cohere: 0, "workers-ai": 0 },
     roundVoted: null
   };
 

@@ -74,6 +74,7 @@ async function testWorker() {
     }
     if (u.includes("api.groq.com")) return Response.json({ model: "llama-3.3-70b-versatile", choices: [{ message: { content: "hello from groq" } }] });
     if (u.includes("openrouter.ai")) return Response.json({ choices: [{ message: { content: "hello from openrouter" } }] });
+    if (u.includes("api.cohere.com")) return Response.json({ message: { role: "assistant", content: [{ type: "text", text: "hello from cohere" }] } });
     if (u.includes("slow.example")) {
       return new Promise((_, reject) => {
         init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
@@ -133,6 +134,11 @@ async function testWorker() {
   body = await res.json();
   check("chat falls back to openrouter", body.ok && body.provider === "openrouter");
 
+  // chat: cohere
+  res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { COHERE_API_KEY: "secret-c" });
+  body = await res.json();
+  check("chat routes to cohere", body.ok && body.provider === "cohere" && body.reply.includes("cohere"));
+
   // chat: workers AI
   const AI = { run: async () => ({ response: "hello from workers ai" }) };
   res = await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { AI });
@@ -161,7 +167,7 @@ async function testWorker() {
 
   res = await run("/api/atlas");
   body = await res.json();
-  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 38 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
+  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 41 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
 
 
   // KV stats & heartbeat tests

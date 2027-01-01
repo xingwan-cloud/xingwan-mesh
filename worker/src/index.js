@@ -15,13 +15,13 @@
  *   GET  /api/logs      structured exploration log
  *
  * Secrets are read only from Worker bindings / environment variables:
- *   GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, and the AI binding.
+ *   GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, COHERE_API_KEY, and the AI binding.
  * Optional plain vars:
  *   MESH_NODES  JSON array overriding the default probe inventory
- *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, WORKERS_AI_MODEL
+ *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.3.2";
+export const VERSION = "0.3.3";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -493,6 +493,39 @@ export const ATLAS_ENTRIES = [
     freeTier: "2027 官方 Free 免费层（$0 免卡，硬上限防超额）：Free 组织 100% 免费不绑卡，另提供免注册 1 小时体验的 Zero 沙盒项目（可续期 3 次）",
     pitfalls: "达到月度资源上限后项目会冻结为只读直到下个计费周期重置，不会产生意外账单。",
   },
+  {
+    id: "cohere",
+    name: "Cohere Trial API",
+    category: "llm",
+    url: "https://dashboard.cohere.com/",
+    probeUrl: "https://api.cohere.com/v2/models",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "$0 免卡永久 Trial Key（1,000 次/月、20 req/min），已接入 xingwan-mesh /api/chat 与 /arena/，支持 Command A (288K) 与 Command A+ (218B, 436K)",
+    pitfalls: "Trial Key 限非商业用途；v2 接口使用 /v2/chat 与 Bearer 鉴权，根路径无 Key 返回 401 属正常可达。",
+  },
+  {
+    id: "cloudflare-d1",
+    name: "Cloudflare D1 (SQLite)",
+    category: "database",
+    url: "https://developers.cloudflare.com/d1/platform/pricing/",
+    probeUrl: "https://developers.cloudflare.com/d1/platform/pricing/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方 Workers Free 层（$0 免卡）：10 个数据库、5 GB 总存储、500 万行读/天、10 万行写/天（写入配额为 KV 的 100 倍），Scale-to-zero 无闲置计费",
+    pitfalls: "免费层上限 10 个数据库与 5 GB 总容量；适合作为 KV 1,000 次/天写入上限的进阶关系型持久化方案。",
+  },
+  {
+    id: "ct8-serv00",
+    name: "CT8.pl / Serv00 (FreeBSD)",
+    category: "container",
+    url: "https://www.ct8.pl/offer/create_new_account",
+    probeUrl: "https://www.ct8.pl/offer/create_new_account",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "知名 FreeBSD 免费虚拟主机（支持 SSH/Node/Python），2027-01 实测 CT8.pl 注册页明确提示「用户数已达上限，暂不开放新注册」，Serv00 亦长期关闭注册",
+    pitfalls: "切勿浪费时间刷注册页，同类免卡常驻可优先选择 alwaysdata（1 GB SSD）、Cloady 或 Wasmer Edge。",
+  },
 ];
 
 export const LOGS = {
@@ -535,6 +568,7 @@ export const LOGS = {
         { time: "05:12", text: "升级 node-agent 至 v0.2.0（自动定时 POST /api/heartbeat 上报节点内存与运行时长），并在首页接入 /api/stats 实时 KV 持久化遥测面板；同步实测 SambaNova Cloud，确认 2027 起已取消免卡免费额度（无绑卡调用返回 HTTP 402 PAYMENT_METHOD_REQUIRED），已记录至 /atlas/ 避坑清单。" },
         { time: "05:21", text: "为 Render 容器补齐 HUB_URL 并完成 Render（render-free-01，经 PDX 边缘）与 Cloady（cloady-free-01，经 SEA 边缘）双节点升级至 v0.2.0，两台远端容器已正式向 /api/heartbeat 持续上报真实心跳并写入 MESH_KV；同步核验并补充 Mistral、NVIDIA NIM、Upstash Redis、Turso、Deno Deploy 2027 免费层规则，/atlas/ 扩充至 27 个条目。" },
         { time: "05:27", text: "升级中枢至 v0.3.1：在 MESH_KV 单键内新增 24 点集群延迟历史环形缓冲（meshHistory，零额外写入）并在首页上线纯 SVG 实时延迟趋势图；同步核验 Neon Postgres（100 项目/每项 1 GB 永久免卡）、alwaysdata（升级至 1 GB SSD 永久免卡）、Leapcell（20 项目免卡 + 免费 PG）、Koyeb（无永久免费计算层避坑）与 Val Town（2027-01-10 停服预警），/atlas/ 扩充至 31 条。" },
+        { time: "05:45", text: "免卡开通 Cohere Free Account 并拿到 Trial API Key（1,000 次/月、20 req/min，支持 Command A 288K 与 Command A+ 218B 436K），已加密写入 Cloudflare Pages COHERE_API_KEY 并升级中枢至 v0.3.3：/api/chat 与 /arena/ 模型擂台正式扩容至 5 路 $0 免费大模型并行实测；同步核验 Cloudflare D1（10 库 / 5 GB / 每日 10 万行写）与 CT8.pl/Serv00（2027-01 注册已满关闭），/atlas/ 扩充至 41 条。" },
       ],
     },
   ],
@@ -547,6 +581,7 @@ export const PROVIDERS = [
   { id: "gemini", label: "Google AI Studio · Gemini", keyName: "GEMINI_API_KEY" },
   { id: "groq", label: "Groq", keyName: "GROQ_API_KEY" },
   { id: "openrouter", label: "OpenRouter (:free)", keyName: "OPENROUTER_API_KEY" },
+  { id: "cohere", label: "Cohere · Command A", keyName: "COHERE_API_KEY" },
   { id: "workers-ai", label: "Cloudflare Workers AI", keyName: "AI" },
 ];
 
@@ -837,6 +872,51 @@ async function callOpenRouter(env, messages, fetchImpl) {
   );
 }
 
+async function callCohere(env, messages, fetchImpl) {
+  const candidates = env.COHERE_MODEL
+    ? [env.COHERE_MODEL]
+    : ["command-a-03-2025", "command-a-plus-05-2026"];
+  const withSystem = messages.some((m) => m.role === "system")
+    ? messages
+    : [{ role: "system", content: SYSTEM_PROMPT }, ...messages];
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const res = await fetchWithTimeout(
+        fetchImpl,
+        "https://api.cohere.com/v2/chat",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + env.COHERE_API_KEY,
+          },
+          body: JSON.stringify({ model, messages: withSystem, max_tokens: 1024 }),
+        },
+        LLM_TIMEOUT_MS,
+      );
+      if (!res.ok) {
+        lastErr = new Error("HTTP " + res.status + " (" + model + ")");
+        if (res.status === 404 || res.status === 429) continue;
+        throw lastErr;
+      }
+      const data = await res.json();
+      const blocks = data?.message?.content;
+      const text = Array.isArray(blocks)
+        ? blocks.filter((b) => b && b.type === "text").map((b) => b.text || "").join("").trim()
+        : "";
+      if (!text) {
+        lastErr = new Error("empty response (" + model + ")");
+        continue;
+      }
+      return { text, model };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("all cohere models failed");
+}
+
 async function callWorkersAI(env, messages) {
   const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
   const withSystem = messages.some((m) => m.role === "system")
@@ -855,6 +935,7 @@ export async function routeChat(messages, env, fetchImpl = fetch, preferredProvi
     gemini: () => callGemini(env, messages, fetchImpl),
     groq: () => callGroq(env, messages, fetchImpl),
     openrouter: () => callOpenRouter(env, messages, fetchImpl),
+    cohere: () => callCohere(env, messages, fetchImpl),
     "workers-ai": () => callWorkersAI(env, messages),
   };
   const hasPreferred = Boolean(preferredProvider && PROVIDERS.some((p) => p.id === preferredProvider));
