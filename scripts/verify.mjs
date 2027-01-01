@@ -163,6 +163,40 @@ async function testWorker() {
   body = await res.json();
   check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 20 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
 
+
+  // KV stats & heartbeat tests
+  res = await run("/api/stats");
+  body = await res.json();
+  check("GET /api/stats without KV", res.status === 200 && body.ok && body.kvBound === false && body.counters.chatRequests === 0);
+
+  const kvStore = new Map();
+  const mockKv = {
+    get: async (k, type) => {
+      const v = kvStore.get(k);
+      if (v === undefined) return null;
+      return type === "json" ? JSON.parse(v) : v;
+    },
+    put: async (k, v) => { kvStore.set(k, String(v)); },
+  };
+  res = await run("/api/health", {}, { MESH_KV: mockKv });
+  body = await res.json();
+  check("GET /api/health reports storage.kv=true", body.storage && body.storage.kv === true);
+
+  res = await run("/api/heartbeat", { method: "POST", body: JSON.stringify({ nodeId: "bad id!" }) }, { MESH_KV: mockKv });
+  check("POST /api/heartbeat rejects invalid nodeId", res.status === 400);
+
+  res = await run("/api/heartbeat", { method: "POST", body: JSON.stringify({ nodeId: "wasmer-01", runtime: "v24.13.2", memoryMb: 4.7, uptimeSec: 120 }) }, { MESH_KV: mockKv });
+  body = await res.json();
+  check("POST /api/heartbeat stores in KV", res.status === 200 && body.ok && body.kvBound === true && body.heartbeat.nodeId === "wasmer-01");
+
+  await run("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi" }) }, { GEMINI_API_KEY: "secret-g", MESH_KV: mockKv });
+  await run("/api/mesh", {}, { MESH_NODES: JSON.stringify([{ id: "a", name: "A", url: "https://ok.example/" }]), MESH_KV: mockKv });
+  res = await run("/api/stats", {}, { MESH_KV: mockKv });
+  body = await res.json();
+  check("GET /api/stats reflects persisted KV counters",
+    res.status === 200 && body.kvBound === true && body.counters.heartbeats === 1 && body.counters.chatRequests === 1 && body.counters.chatSuccess === 1 && body.counters.byProvider.gemini === 1 && body.counters.meshProbes === 1 && body.heartbeats["wasmer-01"]?.memoryMb === 4.7,
+    JSON.stringify(body.counters));
+
   res = await run("/api/atlas?category=llm");
   body = await res.json();
   check("GET /api/atlas?category=llm filters", res.status === 200 && body.entries.length > 0 && body.entries.every((e) => e.category === "llm"), "llm=" + body.entries?.length);

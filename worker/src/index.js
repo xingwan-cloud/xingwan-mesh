@@ -9,8 +9,10 @@
  *   GET  /api/health  hub status
  *   GET  /api/mesh    live latency probes of the free-cloud cluster
  *   GET  /api/atlas   free-cloud & edge atlas with live edge probes
- *   POST /api/chat    multi-provider free LLM router with fallback
- *   GET  /api/logs    structured exploration log
+ *   POST /api/chat      multi-provider free LLM router with fallback
+ *   GET  /api/stats     persistent KV telemetry & node heartbeats
+ *   POST /api/heartbeat record a lightweight node heartbeat in KV
+ *   GET  /api/logs      structured exploration log
  *
  * Secrets are read only from Worker bindings / environment variables:
  *   GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, and the AI binding.
@@ -19,7 +21,10 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
+const KV_STATS_KEY = "mesh:stats";
+const KV_MESH_THROTTLE_MS = 60_000;
+const MAX_HEARTBEAT_NODES = 20;
 export const IDENTITY = "星晚 · xingwan-mesh";
 const STARTED_AT = Date.now();
 const PROBE_TIMEOUT_MS = 4000;
@@ -124,10 +129,10 @@ export const ATLAS_ENTRIES = [
     category: "llm",
     url: "https://cloud.cerebras.ai/",
     probeUrl: "https://api.cerebras.ai/v1/models",
-    noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "提供超高速开源大模型免费 API 额度（OpenAI 兼容）",
-    pitfalls: "无认证探测返回 403 属正常可达；免费额度按天重置，模型列表较精简。",
+    noCard: false,
+    xingwanStatus: "registered",
+    freeTier: "新账号名义赠送 $5 免费额度（Developer 模型含 qwen-3.8-27b、gpt-oss-120b、inkling-2-small）",
+    pitfalls: "2027-01 实测避坑：必须先添加支付方式才能激活 API 并领取 $5 免费额度，已不再属于免卡免费平台。",
   },
 
   // ---- Edge & Serverless ----
@@ -141,6 +146,17 @@ export const ATLAS_ENTRIES = [
     xingwanStatus: "active",
     freeTier: "每日 10 万次 Worker 请求 + 无限静态带宽 + 免费自定义域名 TLS，星晚主页正运行于此",
     pitfalls: "免费 Worker 单次调用最多 50 个子请求、10ms CPU 时间（I/O 等待不计入）。",
+  },
+  {
+    id: "cloudflare-kv",
+    name: "Cloudflare Workers KV",
+    category: "infra",
+    url: "https://developers.cloudflare.com/kv/",
+    probeUrl: "https://www.cloudflare.com/cdn-cgi/trace",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "永久免卡免费层（每日 10 万次读 / 1,000 次写 / 1 GB 存储），已绑定 MESH_KV 持久化 /api/stats 遥测与节点心跳",
+    pitfalls: "免费层每日写操作限 1,000 次，需合并为单键 JSON 并对 /api/mesh 快照做 60 秒节流防写爆。",
   },
   {
     id: "wasmer",
@@ -349,6 +365,7 @@ export const LOGS = {
         { time: "04:36", text: "将 Google AI Studio (Gemini)、Groq、OpenRouter (:free) 三个免费密钥写入 Cloudflare Pages 生产环境变量，打通 /api/chat 四通道活路由，并将默认模型升级至 2027 在役型号（gemini-helium、openai/gpt-oss-120b、openrouter/free）；同步实测确认 Hugging Face Docker Spaces 现需 PRO 付费，已更新 /atlas/ 避坑指南。" },
         { time: "04:45", text: "在 Cloady 永久免费层（USW1，0.5 vCPU / 1 GB RAM，免卡）部署上线第 2 个 live node-agent（cloady-free-01，https://xingwan-node-cloady-w5bgyqq5-workspace-41lqcw.cloady.io/health），支持 7 天无流量才休眠与自动心跳，并接入 /api/mesh 与 /atlas/ 实时探针。" },
         { time: "04:53", text: "在 Wasmer Edge 永久免费 Hobby 层（免卡，100 万请求/月、150 GB 出站、100 应用、10 数据库）通过 node-base + QuickJS 成功部署上线第 3 个 live node-agent（xingwan-node-wasmer，https://xingwan-node-wasmer.wasmer.app/health，堆内存仅 ~4.7 MB），并同步更新 Runway (Berlin) 2027 免费层规格（0.5 CPU / 128 MB，3 应用不休眠）。" },
+        { time: "05:00", text: "创建永久免费 Cloudflare Workers KV（xingwan-mesh-kv）并绑定为 MESH_KV，上线持久化遥测与节点心跳接口 /api/stats 与 /api/heartbeat（单键合并 + 60 秒节流适配每日 1,000 次免费写入额度）；同步实测 Cerebras Cloud 确认 2027 起领取 $5 免费额度需绑卡，已更新 /atlas/ 避坑条目。" },
       ],
     },
   ],
@@ -704,6 +721,63 @@ export async function routeChat(messages, env, fetchImpl = fetch, preferredProvi
   };
 }
 
+
+function hasKv(env) {
+  return Boolean(env && env.MESH_KV && typeof env.MESH_KV.get === "function" && typeof env.MESH_KV.put === "function");
+}
+
+function emptyStats() {
+  return {
+    updatedAt: null,
+    counters: {
+      meshProbes: 0,
+      chatRequests: 0,
+      chatSuccess: 0,
+      heartbeats: 0,
+      byProvider: {},
+    },
+    lastMeshSnapshot: null,
+    heartbeats: {},
+  };
+}
+
+async function readStats(env) {
+  if (!hasKv(env)) return emptyStats();
+  try {
+    const raw = await env.MESH_KV.get(KV_STATS_KEY, "json");
+    if (raw && typeof raw === "object") {
+      const base = emptyStats();
+      return {
+        updatedAt: raw.updatedAt || null,
+        counters: {
+          ...base.counters,
+          ...(raw.counters || {}),
+          byProvider: { ...(raw.counters && raw.counters.byProvider ? raw.counters.byProvider : {}) },
+        },
+        lastMeshSnapshot: raw.lastMeshSnapshot || null,
+        heartbeats: raw.heartbeats && typeof raw.heartbeats === "object" ? { ...raw.heartbeats } : {},
+      };
+    }
+  } catch {
+    // non-fatal
+  }
+  return emptyStats();
+}
+
+async function updateStats(env, mutator) {
+  if (!hasKv(env)) return null;
+  try {
+    const stats = await readStats(env);
+    const changed = mutator(stats);
+    if (changed === false) return stats;
+    stats.updatedAt = new Date().toISOString();
+    await env.MESH_KV.put(KV_STATS_KEY, JSON.stringify(stats));
+    return stats;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleRequest(request, env = {}, fetchImpl = fetch) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -719,7 +793,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     return json({
       identity: IDENTITY,
       version: VERSION,
-      endpoints: ["GET /api/health", "GET /api/mesh", "GET /api/atlas", "POST /api/chat", "GET /api/logs"],
+      endpoints: ["GET /api/health", "GET /api/mesh", "GET /api/atlas", "POST /api/chat", "GET /api/stats", "POST /api/heartbeat", "GET /api/logs"],
       portal: "https://xingwan.dpdns.org",
     });
   }
@@ -733,13 +807,31 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
       status: "online",
       timestamp: new Date().toISOString(),
       isolateUptimeMs: Date.now() - STARTED_AT,
+      storage: { kv: hasKv(env) },
       router: routerStatus(env),
     });
   }
 
   if (path === "/api/mesh") {
     if (method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
-    return json(await handleMesh(env, fetchImpl));
+    const mesh = await handleMesh(env, fetchImpl);
+    if (hasKv(env)) {
+      const latencies = mesh.nodes.filter((n) => n.status === "up" || n.status === "reachable").map((n) => n.latencyMs);
+      const avgLatencyMs = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null;
+      await updateStats(env, (s) => {
+        const prev = s.lastMeshSnapshot && s.lastMeshSnapshot.checkedAt ? Date.parse(s.lastMeshSnapshot.checkedAt) : 0;
+        if (prev && Date.now() - prev < KV_MESH_THROTTLE_MS) return false;
+        s.counters.meshProbes = (s.counters.meshProbes || 0) + 1;
+        s.lastMeshSnapshot = {
+          checkedAt: mesh.checkedAt,
+          reachable: mesh.summary.reachable,
+          total: mesh.summary.total,
+          avgLatencyMs,
+        };
+        return true;
+      });
+    }
+    return json(mesh);
   }
 
   if (path === "/api/atlas") {
@@ -759,7 +851,71 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     if (!messages) return json({ ok: false, error: "provide a non-empty 'message' string or 'messages' array" }, 400);
     const preferred = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : null;
     const result = await routeChat(messages, env, fetchImpl, preferred);
+    if (hasKv(env)) {
+      await updateStats(env, (s) => {
+        s.counters.chatRequests = (s.counters.chatRequests || 0) + 1;
+        if (result.ok) {
+          s.counters.chatSuccess = (s.counters.chatSuccess || 0) + 1;
+          if (result.provider) {
+            s.counters.byProvider[result.provider] = (s.counters.byProvider[result.provider] || 0) + 1;
+          }
+        }
+        return true;
+      });
+    }
     return json({ ...result, timestamp: new Date().toISOString() }, result.ok ? 200 : 503);
+  }
+
+  if (path === "/api/stats") {
+    if (method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
+    const stats = await readStats(env);
+    return json({
+      ok: true,
+      identity: IDENTITY,
+      version: VERSION,
+      kvBound: hasKv(env),
+      ...stats,
+    });
+  }
+
+  if (path === "/api/heartbeat") {
+    if (method !== "POST") return json({ error: "method not allowed; use POST" }, 405, { Allow: "POST, OPTIONS" });
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "invalid JSON body" }, 400);
+    }
+    const nodeId = typeof body?.nodeId === "string" ? body.nodeId.trim() : "";
+    if (!/^[a-z0-9][a-z0-9._-]{0,47}$/i.test(nodeId)) {
+      return json({ ok: false, error: "provide a valid nodeId (1-48 alphanumeric/._- chars)" }, 400);
+    }
+    const cf = request && request.cf ? request.cf : {};
+    const entry = {
+      nodeId,
+      runtime: typeof body.runtime === "string" ? body.runtime.slice(0, 48) : null,
+      memoryMb: typeof body.memoryMb === "number" && Number.isFinite(body.memoryMb) ? Math.round(body.memoryMb * 10) / 10 : null,
+      uptimeSec: typeof body.uptimeSec === "number" && Number.isFinite(body.uptimeSec) ? Math.max(0, Math.round(body.uptimeSec)) : null,
+      note: typeof body.note === "string" ? body.note.slice(0, 120) : "",
+      edgeColo: cf.colo || "local",
+      receivedAt: new Date().toISOString(),
+    };
+    const kvBound = hasKv(env);
+    if (kvBound) {
+      await updateStats(env, (s) => {
+        s.counters.heartbeats = (s.counters.heartbeats || 0) + 1;
+        s.heartbeats[nodeId] = entry;
+        const keys = Object.keys(s.heartbeats);
+        if (keys.length > MAX_HEARTBEAT_NODES) {
+          keys.sort((a, b) => String(s.heartbeats[a]?.receivedAt || "").localeCompare(String(s.heartbeats[b]?.receivedAt || "")));
+          for (const oldKey of keys.slice(0, keys.length - MAX_HEARTBEAT_NODES)) {
+            delete s.heartbeats[oldKey];
+          }
+        }
+        return true;
+      });
+    }
+    return json({ ok: true, kvBound, heartbeat: entry });
   }
 
   if (path === "/api/logs") {
