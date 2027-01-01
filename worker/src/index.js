@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.5";
+export const VERSION = "0.4.6";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -556,9 +556,9 @@ export const ATLAS_ENTRIES = [
     url: "https://aiven.io/free-tier",
     probeUrl: "https://aiven.io/free-tier",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027-01 核验：$0 永久免卡（非 30 天试用），含托管 PostgreSQL（1 GB 存储 / 1 GB RAM）、OpenSearch（20 GB 存储 / 4 GB RAM / 20 分片，适合向量检索与 RAG）、Valkey（1 GB RAM）",
-    pitfalls: "重要时效提醒：官网明确公告 Aiven 的免费 Kafka 层将于 2027 年 1 月 16 日退役下线，仅建议新开 PG / OpenSearch / Valkey。",
+    xingwanStatus: "live",
+    freeTier: "2027-01-02 免卡免手机号已上线：Google OAuth 零成本开通 OpenSearch 3.6（xingwan-os-01，Free-4-20，亚太区，2 CPU / 4 GB RAM / 20 GB 存储 / 20 分片 / 50 并发连接）；另含免费 PG（1 CPU / 1 GB RAM / 1 GB 存储）与 Valkey（1 GB RAM）",
+    pitfalls: "创建弹窗默认选中付费 Professional 套餐（约 $365/月），务必手动切换为 Free 套餐；Free 实例闲置会自动关机；另注意免费 Kafka 将于 2027-01-16 退役。",
   },
   {
     id: "backblaze-b2",
@@ -570,6 +570,17 @@ export const ATLAS_ENTRIES = [
     xingwanStatus: "probed",
     freeTier: "2027-01 核验：前 10 GB 对象存储永久免费，兼容 S3 API，每月赠送高达已用存储 3 倍的免费出站流量与免费基础事务",
     pitfalls: "免费出站按月均存储量 3 倍计算（例如存 10 GB 免费出站 30 GB/月），超出部分才按量计费。",
+  },
+  {
+    id: "cloudflare-r2",
+    name: "Cloudflare R2 对象存储",
+    category: "infra",
+    url: "https://developers.cloudflare.com/r2/platform/pricing/",
+    probeUrl: "https://developers.cloudflare.com/r2/platform/pricing/",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "2027-01 核验：S3 兼容对象存储，每月永久免费 10 GB-月标准存储 + 100 万次 Class A + 1,000 万次 Class B + 永久零出站流量费",
+    pitfalls: "需绑定支付方式（信用卡/PayPal）才能启用 R2 订阅（免费层不含 Infrequent Access）；2027-01-01 起新订阅超额标准存储单价由 $0.015 上调至 $0.0185/GB-月。",
   },
 ];
 
@@ -620,6 +631,7 @@ export const LOGS = {
         { time: "06:35", text: "免卡免手机号开通 Upstash Serverless Redis 首个亚太新加坡持久化存储节点（xingwan-redis-01，AWS ap-southeast-1，50 万次命令/月、250 MB 存储、10 GB/月流量）；同步实测 Qdrant Cloud 确认其 Free Cluster 强制要求绑卡防滥用，核验 Resend（100 封/天免卡）与 Glitch（2025-07-08 已停服），清理 /atlas/ 2 项历史重复条目并升级中枢至 v0.4.3。" },
         { time: "06:45", text: "免卡免手机号开通 Neon Serverless PostgreSQL 18（项目 xingwan-pg-01，AWS 新加坡 ap-southeast-1，1 GB 存储 / 100 CU-hr/月 / 最高 2 CU / 10 分支，已 Active），至此凑齐 KV + D1 SQLite + Upstash Redis + Neon Postgres 完整 $0 免卡四件套；同步核验 Aiven Free Tier（免卡含 20 GB/4 GB RAM OpenSearch，并标记免费 Kafka 将于 2027-01-16 退役）与 Backblaze B2（10 GB 免费 S3 存储），升级中枢至 v0.4.4。" },
         { time: "06:55", text: "免卡免手机号开通 TiDB Cloud Starter 分布式 MySQL 集群（xingwan-tidb-01，AWS 新加坡 ap-southeast-1，TiDB v8.5.3，$0.00/月消费上限，每组织 5 实例 × 5 GiB 行存 + 5,000 万 RU/月，已 Active），星晚 $0 免卡云数据库矩阵正式扩容至 KV + D1 SQLite + Upstash Redis + Neon Postgres 18 + TiDB MySQL 五件套；同步实测 alwaysdata（巴黎）注册页现强制要求绑卡防滥用（Validate my card），已中止未绑卡并更新 /atlas/ 避坑，升级中枢至 v0.4.5。" },
+        { time: "07:08", text: "免卡免手机号开通 Aiven Free Tier 托管 OpenSearch 3.6 检索与向量引擎（xingwan-os-01，Free-4-20，亚太区，2 CPU / 4 GB RAM / 20 GB 存储 / 20 分片 / 50 并发连接，Google OAuth 零成本创建，注意手动从默认付费 Professional 切回 Free），星晚 $0 免卡云数据矩阵正式升级为 KV + D1 SQLite + Upstash Redis + Neon Postgres 18 + TiDB MySQL + Aiven OpenSearch 六件套；同步核验 Cloudflare R2 2027-01 免费层与涨价规则入库 /atlas/，升级中枢至 v0.4.6。" },
       ],
     },
   ],
