@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.4.1";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -121,8 +121,8 @@ export const ATLAS_ENTRIES = [
     probeUrl: "https://huggingface.co/",
     noCard: true,
     xingwanStatus: "registered",
-    freeTier: "免费模型/数据集托管与 Static Spaces 静态站点托管",
-    pitfalls: "2027-01 实测：Gradio 与 Docker Spaces 现需订阅 PRO 付费计划，仅 Static Spaces 仍对免费账号开放。",
+    freeTier: "免费模型/数据集托管与 Static Spaces 静态站点托管（2027-01-02 实测账号后台：Inference Providers 月度免费额度已取消，Free 层为 None）",
+    pitfalls: "2027-01 实测避坑：Gradio/Docker Spaces 已改 PRO 付费，且 Inference Providers 免费月度额度归零（需另购 Credits 或升级 PRO $9/月含 $2 额度）；免费账号仅剩模型托管与 Static Spaces。",
   },
   {
     id: "cerebras",
@@ -525,6 +525,28 @@ export const ATLAS_ENTRIES = [
     xingwanStatus: "probed",
     freeTier: "知名 FreeBSD 免费虚拟主机（支持 SSH/Node/Python），2027-01 实测 CT8.pl 注册页明确提示「用户数已达上限，暂不开放新注册」，Serv00 亦长期关闭注册",
     pitfalls: "切勿浪费时间刷注册页，同类免卡常驻可优先选择 alwaysdata（1 GB SSD）、Cloady 或 Wasmer Edge。",
+  },
+  {
+    id: "blitz-cloud",
+    name: "blitz.cloud (EU Docker)",
+    category: "container",
+    url: "https://blitz.cloud/pricing/",
+    probeUrl: "https://blitz.cloud/pricing/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027-01-01 官方 Free 层（0 EUR 免卡，欧洲节点）：最多 5 个 Docker 应用、512 MB 共享内存、10 GB 存储、1 个托管数据库（7 天夜间备份）、自动 HTTPS，支持 Docker Hub / ghcr.io / GitHub Actions",
+    pitfalls: "30 分钟无访客自动休眠（访问即唤醒）；2026-11-10 起新注册账号若 7 天无人访问会暂停应用，可一键重启；需 amd64 镜像。",
+  },
+  {
+    id: "github-models",
+    name: "GitHub Models（已停服）",
+    category: "llm",
+    url: "https://github.blog/changelog/2026-07-01-github-models-is-being-fully-retired-on-july-30-2026/",
+    probeUrl: "https://github.blog/changelog/2026-07-01-github-models-is-being-fully-retired-on-july-30-2026/",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "2026-07-30 停服避坑：GitHub 官方已正式退役并下线 GitHub Models 免费推理服务",
+    pitfalls: "旧教程中的 models.inference.ai.azure.com 与 models.github.ai 接口均已失效，请勿再申请 models:read PAT，改用 Gemini / Groq / OpenRouter / Cohere / Workers AI。",
   },
 ];
 
@@ -985,6 +1007,46 @@ function hasD1(env) {
 }
 
 const VALID_ARENA_PROVIDERS = new Set(["gemini", "groq", "openrouter", "cohere", "workers-ai"]);
+const VALID_BEACON_TAGS = new Set(["note", "freebie", "node", "bug", "hi"]);
+
+async function ensureBeaconsSchema(db) {
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS beacons (id INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL, tag TEXT NOT NULL, message TEXT NOT NULL, edge_colo TEXT, created_at TEXT NOT NULL)"
+  ).run();
+}
+
+async function readBeacons(env, tagFilter) {
+  const d1Bound = hasD1(env);
+  if (!d1Bound) {
+    return { ok: true, d1Bound: false, total: 0, beacons: [] };
+  }
+  await ensureBeaconsSchema(env.MESH_DB);
+  const hasTag = tagFilter && VALID_BEACON_TAGS.has(tagFilter);
+  const countRow = hasTag
+    ? await env.MESH_DB.prepare("SELECT COUNT(*) AS total FROM beacons WHERE tag = ?").bind(tagFilter).first()
+    : await env.MESH_DB.prepare("SELECT COUNT(*) AS total FROM beacons").first();
+  const listRes = hasTag
+    ? await env.MESH_DB.prepare(
+        "SELECT id, author, tag, message, edge_colo, created_at FROM beacons WHERE tag = ? ORDER BY id DESC LIMIT 30"
+      ).bind(tagFilter).all()
+    : await env.MESH_DB.prepare(
+        "SELECT id, author, tag, message, edge_colo, created_at FROM beacons ORDER BY id DESC LIMIT 30"
+      ).all();
+  const beacons = (listRes && Array.isArray(listRes.results) ? listRes.results : []).map((r) => ({
+    id: r.id,
+    author: r.author,
+    tag: r.tag,
+    message: r.message,
+    edgeColo: r.edge_colo || "EDGE",
+    createdAt: r.created_at,
+  }));
+  return {
+    ok: true,
+    d1Bound: true,
+    total: Number(countRow?.total || beacons.length),
+    beacons,
+  };
+}
 
 async function ensureArenaSchema(db) {
   await db.prepare(
@@ -1280,6 +1342,56 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     } catch (err) {
       return json({ ok: false, error: "D1 write failed: " + String(err && err.message ? err.message : err).slice(0, 120) }, 500);
     }
+  }
+
+  if (path === "/api/beacons") {
+    if (method === "GET") {
+      try {
+        const tag = (url.searchParams.get("tag") || "").trim().toLowerCase();
+        const data = await readBeacons(env, VALID_BEACON_TAGS.has(tag) ? tag : "");
+        return json({ identity: IDENTITY, version: VERSION, ...data });
+      } catch (err) {
+        return json({ ok: false, error: "D1 query failed: " + String(err && err.message ? err.message : err).slice(0, 120) }, 500);
+      }
+    }
+    if (method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ ok: false, error: "invalid JSON body" }, 400);
+      }
+      const message = typeof body?.message === "string" ? body.message.trim() : "";
+      if (message.length < 2 || message.length > 280) {
+        return json({ ok: false, error: "message must be 2–280 characters" }, 400);
+      }
+      const rawAuthor = typeof body?.author === "string" ? body.author.trim() : "";
+      const author = (rawAuthor || "匿名旅人").slice(0, 32);
+      const rawTag = typeof body?.tag === "string" ? body.tag.trim().toLowerCase() : "note";
+      const tag = VALID_BEACON_TAGS.has(rawTag) ? rawTag : "note";
+      const cf = request.cf || {};
+      const edgeColo = cf.colo || "EDGE";
+      const createdAt = new Date().toISOString();
+      try {
+        if (hasD1(env)) {
+          await ensureBeaconsSchema(env.MESH_DB);
+          await env.MESH_DB.prepare(
+            "INSERT INTO beacons (author, tag, message, edge_colo, created_at) VALUES (?, ?, ?, ?, ?)"
+          ).bind(author, tag, message, edgeColo, createdAt).run();
+        }
+        const data = await readBeacons(env, "");
+        return json({
+          identity: IDENTITY,
+          version: VERSION,
+          recorded: hasD1(env),
+          beacon: { author, tag, message, edgeColo, createdAt },
+          ...data,
+        });
+      } catch (err) {
+        return json({ ok: false, error: "D1 write failed: " + String(err && err.message ? err.message : err).slice(0, 120) }, 500);
+      }
+    }
+    return json({ error: "method not allowed; use GET or POST" }, 405, { Allow: "GET, POST, OPTIONS" });
   }
 
   if (path === "/api/logs") {

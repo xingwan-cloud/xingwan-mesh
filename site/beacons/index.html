@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="星晚信号台 — 基于 Cloudflare D1 边缘 SQLite 的公开信号板，记录节点心跳、免费羊毛情报与访客电报。" />
+<meta name="theme-color" content="#1a1030" />
+<title>星晚信号台 · Edge Beacon Wall</title>
+<style>
+  :root {
+    --bg: #120c22;
+    --bg-2: #1d1336;
+    --card: rgba(255, 244, 236, 0.045);
+    --card-border: rgba(255, 214, 196, 0.14);
+    --text: #f6ece6;
+    --muted: #b9a9c4;
+    --twilight: #ff9a76;
+    --rose: #e0679a;
+    --violet: #8b6cf0;
+    --ok: #6fd3a8;
+    --warn: #f2c46d;
+    --bad: #f07b7b;
+    --radius: 18px;
+    --max: 960px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+    background:
+      radial-gradient(1000px 480px at 82% -8%, rgba(224, 103, 154, 0.25), transparent 60%),
+      radial-gradient(850px 460px at 12% 0%, rgba(255, 154, 118, 0.20), transparent 60%),
+      radial-gradient(760px 560px at 50% 110%, rgba(139, 108, 240, 0.22), transparent 60%),
+      linear-gradient(180deg, var(--bg-2), var(--bg) 60%);
+    min-height: 100vh;
+  }
+  a { color: var(--twilight); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  header.nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: rgba(18, 12, 34, 0.68); border-bottom: 1px solid var(--card-border); }
+  .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { white-space: nowrap; display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
+  .orb { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe1c7, var(--twilight) 45%, var(--rose) 75%, #5b3aa8); box-shadow: 0 0 18px rgba(255, 154, 118, 0.55); }
+  nav ul { display: flex; gap: 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  nav a { color: var(--muted); }
+  nav a:hover, nav a.active { color: var(--text); }
+  main { padding: 34px 0 72px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 4px 12px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--card); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  h1 { font-size: clamp(28px, 4.5vw, 40px); margin: 12px 0 8px; line-height: 1.2; }
+  .grad { background: linear-gradient(95deg, var(--twilight), var(--rose) 52%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); max-width: 700px; margin: 0 0 22px; font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 20px; backdrop-filter: blur(10px); }
+  .composer { display: grid; gap: 12px; margin-bottom: 22px; }
+  .row { display: grid; grid-template-columns: 1fr 180px; gap: 10px; }
+  @media (max-width: 620px) { .row { grid-template-columns: 1fr; } }
+  input, select, textarea {
+    width: 100%; border-radius: 12px; border: 1px solid var(--card-border);
+    background: rgba(12, 8, 24, 0.65); color: var(--text); font: inherit; padding: 10px 12px; outline: none;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: var(--twilight); box-shadow: 0 0 0 3px rgba(255, 154, 118, 0.15); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .btn {
+    border: 0; border-radius: 12px; padding: 10px 18px; font-weight: 600; font-size: 14px; cursor: pointer;
+    background: linear-gradient(95deg, var(--twilight), var(--rose)); color: #190d28;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    border: 1px solid var(--card-border); background: rgba(255,255,255,0.03); color: var(--muted);
+    padding: 6px 13px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  }
+  .tab.active, .tab:hover { border-color: var(--twilight); color: var(--text); background: rgba(255, 154, 118, 0.13); }
+  .feed { display: grid; gap: 12px; }
+  .beacon { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; padding: 16px 18px; }
+  .beacon-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+  .author { font-weight: 600; color: var(--text); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--card-border); color: var(--twilight); background: rgba(255, 154, 118, 0.08); }
+  .colo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--ok); }
+  .beacon-msg { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+  .empty { text-align: center; padding: 36px 16px; color: var(--muted); border: 1px dashed var(--card-border); border-radius: 16px; }
+  .status-err { color: var(--bad); }
+  .status-ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="orb" aria-hidden="true"></span>星晚 · Xingwan Mesh</a>
+    <nav aria-label="主导航">
+      <ul>
+        <li><a href="/">首页</a></li>
+        <li><a href="/atlas/">活地图</a></li>
+        <li><a href="/arena/">模型擂台</a></li>
+        <li><a class="active" href="/beacons/">信号台</a></li>
+        <li><a href="https://github.com/xingwan-cloud" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section>
+    <span class="eyebrow"><span class="dot"></span><span id="d1-status">正在连接 Cloudflare D1 边缘库…</span></span>
+    <h1>星晚<span class="grad">信号台</span> · Beacon Wall</h1>
+    <p class="lead">由 $0 免卡 Cloudflare D1 (SQLite) 驱动的全球边缘持久化信号板。可以留下新发现的免费小鸡线索、节点状态或一句问候，所有电报都会自动标注接入的 Cloudflare 边缘机房代码。</p>
+  </section>
+  <form class="card composer" id="beacon-form">
+    <div class="row">
+      <input id="author" maxlength="32" placeholder="你的代号（选填，默认：匿名旅人）" />
+      <select id="tag" aria-label="信号分类">
+        <option value="note">随笔 / Note</option>
+        <option value="freebie">羊毛情报 / Freebie</option>
+        <option value="node">节点信号 / Node</option>
+        <option value="hi">打个招呼 / Hi</option>
+        <option value="bug">避坑反馈 / Bug</option>
+      </select>
+    </div>
+    <textarea id="message" maxlength="280" placeholder="发一条穿过边缘节点的电报（2–280 字）…" required></textarea>
+    <div class="bar">
+      <span class="meta" id="form-meta">0 / 280 · 写入 Cloudflare D1 SQLite</span>
+      <button class="btn" id="send-btn" type="submit">发射信号</button>
+    </div>
+  </form>
+  <div class="tabs" id="tag-tabs">
+    <button class="tab active" data-tag="" type="button">全部信号</button>
+    <button class="tab" data-tag="freebie" type="button">羊毛情报</button>
+    <button class="tab" data-tag="node" type="button">节点信号</button>
+    <button class="tab" data-tag="note" type="button">随笔</button>
+    <button class="tab" data-tag="hi" type="button">打招呼</button>
+    <button class="tab" data-tag="bug" type="button">避坑反馈</button>
+  </div>
+  <div class="feed" id="feed"><div class="empty">正在接收边缘信号…</div></div>
+</main>
+<script>
+(function () {
+  var TAG_LABELS = { note: "随笔", freebie: "羊毛情报", node: "节点信号", bug: "避坑反馈", hi: "打招呼" };
+  var currentTag = "";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+  function fmtTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso || "";
+    return d.toLocaleString("zh-CN", { hour12: false });
+  }
+  function render(items) {
+    var feed = $("feed");
+    if (!items || !items.length) {
+      feed.innerHTML = '<div class="empty">还没有这个分类的信号，来做第一个发射电报的人吧。</div>';
+      return;
+    }
+    feed.innerHTML = items.map(function (b) {
+      var label = TAG_LABELS[b.tag] || b.tag;
+      return '<article class="beacon">' +
+        '<div class="beacon-head"><div><span class="author">' + esc(b.author) + '</span> <span class="badge">' + esc(label) + '</span></div>' +
+        '<div class="meta"><span class="colo">' + esc(b.edgeColo || "EDGE") + '</span> · ' + esc(fmtTime(b.createdAt)) + '</div></div>' +
+        '<p class="beacon-msg">' + esc(b.message) + '</p></article>';
+    }).join("");
+  }
+  async function loadBeacons() {
+    var url = "/api/beacons" + (currentTag ? "?tag=" + encodeURIComponent(currentTag) : "");
+    try {
+      var res = await fetch(url, { cache: "no-store" });
+      var data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+      $("d1-status").textContent = (data.d1Bound ? "Cloudflare D1 SQLite 已连通" : "本地预览模式") + " · 共 " + (data.total || 0) + " 条信号";
+      render(data.beacons || []);
+    } catch (err) {
+      $("d1-status").textContent = "加载失败：" + (err && err.message ? err.message : String(err));
+      $("feed").innerHTML = '<div class="empty">无法读取 /api/beacons，请稍后刷新。</div>';
+    }
+  }
+  $("message").addEventListener("input", function () {
+    $("form-meta").textContent = $("message").value.length + " / 280 · 写入 Cloudflare D1 SQLite";
+    $("form-meta").className = "meta";
+  });
+  $("tag-tabs").addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".tab");
+    if (!btn) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (el) { el.classList.remove("active"); });
+    btn.classList.add("active");
+    currentTag = btn.getAttribute("data-tag") || "";
+    loadBeacons();
+  });
+  $("beacon-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var btn = $("send-btn");
+    var meta = $("form-meta");
+    var message = $("message").value.trim();
+    if (message.length < 2) {
+      meta.textContent = "请至少输入 2 个字。";
+      meta.className = "meta status-err";
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "发射中…";
+    try {
+      var res = await fetch("/api/beacons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ author: $("author").value.trim(), tag: $("tag").value, message: message })
+      });
+      var data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+      $("message").value = "";
+      meta.textContent = "信号已写入 Cloudflare D1 边缘库（" + (data.beacon && data.beacon.edgeColo ? data.beacon.edgeColo : "EDGE") + "）";
+      meta.className = "meta status-ok";
+      currentTag = "";
+      Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (el) { el.classList.toggle("active", el.getAttribute("data-tag") === ""); });
+      $("d1-status").textContent = "Cloudflare D1 SQLite 已连通 · 共 " + (data.total || 0) + " 条信号";
+      render(data.beacons || []);
+    } catch (err) {
+      meta.textContent = "发射失败：" + (err && err.message ? err.message : String(err));
+      meta.className = "meta status-err";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "发射信号";
+    }
+  });
+  loadBeacons();
+})();
+</script>
+</body>
+</html>

@@ -220,6 +220,7 @@ async function testWorker() {
 
   // D1 Arena leaderboard & vote tests (in-memory mock D1)
   const d1Rows = [];
+  const beaconRows = [];
   const mockD1 = {
     prepare(sql) {
       return {
@@ -230,7 +231,18 @@ async function testWorker() {
             const [provider, model, latency_ms, prompt_len, created_at] = this._args;
             d1Rows.push({ id: d1Rows.length + 1, provider, model, latency_ms, prompt_len, created_at });
           }
+          if (/INSERT INTO beacons/i.test(sql)) {
+            const [author, tag, message, edge_colo, created_at] = this._args;
+            beaconRows.push({ id: beaconRows.length + 1, author, tag, message, edge_colo, created_at });
+          }
           return { success: true };
+        },
+        async first() {
+          if (/COUNT\(\*\) AS total FROM beacons/i.test(sql)) {
+            const list = /WHERE tag = \?/i.test(sql) ? beaconRows.filter((r) => r.tag === this._args[0]) : beaconRows;
+            return { total: list.length };
+          }
+          return null;
         },
         async all() {
           if (/GROUP BY provider/i.test(sql)) {
@@ -250,6 +262,10 @@ async function testWorker() {
                 last_voted_at: c.last_voted_at,
               })),
             };
+          }
+          if (/FROM beacons/i.test(sql)) {
+            const list = /WHERE tag = \?/i.test(sql) ? beaconRows.filter((r) => r.tag === this._args[0]) : beaconRows;
+            return { results: [...list].reverse().slice(0, 30) };
           }
           if (/ORDER BY id DESC/i.test(sql)) {
             return { results: [...d1Rows].reverse().slice(0, 10) };
@@ -278,6 +294,22 @@ async function testWorker() {
   res = await mod.handleRequest(new Request("https://hub.example/api/arena/leaderboard"), { MESH_DB: mockD1 });
   body = await res.json();
   check("GET /api/arena/leaderboard aggregates D1 rows", res.status === 200 && body.d1Bound === true && body.leaderboard[0].provider === "groq" && body.leaderboard[0].votes === 1 && body.leaderboard[0].avgLatencyMs === 420);
+  res = await mod.handleRequest(new Request("https://hub.example/api/beacons", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ author: "test", message: "x" }),
+  }), { MESH_DB: mockD1 });
+  check("POST /api/beacons rejects too-short message", res.status === 400);
+  res = await mod.handleRequest(new Request("https://hub.example/api/beacons", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ author: "星晚测试", tag: "freebie", message: "blitz.cloud 0 EUR 免卡 5 容器上线核验" }),
+  }), { MESH_DB: mockD1 });
+  body = await res.json();
+  check("POST /api/beacons persists to D1", res.status === 200 && body.recorded === true && body.total === 1 && body.beacons[0].tag === "freebie");
+  res = await mod.handleRequest(new Request("https://hub.example/api/beacons?tag=freebie"), { MESH_DB: mockD1 });
+  body = await res.json();
+  check("GET /api/beacons?tag=freebie filters D1 rows", res.status === 200 && body.total === 1 && body.beacons.length === 1);
 }
 
 // ---------- portal ----------
@@ -312,6 +344,13 @@ async function testSite() {
   let arenaOk = arenaScripts.length > 0;
   for (const s of arenaScripts) { try { new vm.Script(s); } catch (e) { arenaOk = false; console.log(e.message); } }
   check("arena inline JS parses", arenaOk, arenaScripts.length + " script block(s)");
+  check("site links to /beacons/", html.includes('href="/beacons/"'));
+  const beaconsHtmlFile = await readFile(path.join(root, "site/beacons/index.html"), "utf8");
+  check("beacons page has title & /api/beacons", beaconsHtmlFile.includes("星晚信号台") && beaconsHtmlFile.includes("/api/beacons"));
+  const beaconsScripts = [...beaconsHtmlFile.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let beaconsOk = beaconsScripts.length > 0;
+  for (const s of beaconsScripts) { try { new vm.Script(s); } catch (e) { beaconsOk = false; console.log(e.message); } }
+  check("beacons inline JS parses", beaconsOk, beaconsScripts.length + " script block(s)");
   void open;
 }
 
