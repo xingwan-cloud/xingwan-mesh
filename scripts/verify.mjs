@@ -161,7 +161,7 @@ async function testWorker() {
 
   res = await run("/api/atlas");
   body = await res.json();
-  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 34 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
+  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 38 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
 
 
   // KV stats & heartbeat tests
