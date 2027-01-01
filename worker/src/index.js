@@ -81,9 +81,9 @@ export const ATLAS_ENTRIES = [
     url: "https://aistudio.google.com/",
     probeUrl: "https://generativelanguage.googleapis.com/",
     noCard: true,
-    xingwanStatus: "registered",
-    freeTier: "免费层支持 Gemini 2.5 Flash 等模型 API，按 RPM/RPD 限流，免绑卡开通",
-    pitfalls: "网关根路径无 key 返回 404 属正常可达；免费层数据政策与付费层不同，勿传敏感私密信息。",
+    xingwanStatus: "active",
+    freeTier: "已接入 xingwan-mesh /api/chat 活路由（默认 gemini-helium / gemini-2.5-flash-lite），免绑卡开通",
+    pitfalls: "gemini-2.5-flash 已于 2026-12 弃用，新项目需切至 gemini-helium 或 flash-lite；网关根路径无 key 返回 404 属正常可达。",
   },
   {
     id: "groq",
@@ -92,9 +92,9 @@ export const ATLAS_ENTRIES = [
     url: "https://console.groq.com/",
     probeUrl: "https://api.groq.com/openai/v1/models",
     noCard: true,
-    xingwanStatus: "registered",
-    freeTier: "OpenAI 兼容接口，LPU 极速推理 Llama / Mixtral 等开源模型，免费层免卡",
-    pitfalls: "未带 Bearer Token 探测返回 401 属正常可达；免费层对单分钟 TPM 限制较严，长上下文容易 429。",
+    xingwanStatus: "active",
+    freeTier: "已接入 xingwan-mesh /api/chat 活路由（默认 openai/gpt-oss-120b，~500 tps），OpenAI 兼容接口免卡可用",
+    pitfalls: "llama-3.3-70b-versatile 已于 2026-08 转为企业专属，免费层需改用 openai/gpt-oss-120b 或 openai/gpt-oss-20b。",
   },
   {
     id: "openrouter",
@@ -103,8 +103,8 @@ export const ATLAS_ENTRIES = [
     url: "https://openrouter.ai/",
     probeUrl: "https://openrouter.ai/api/v1/models",
     noCard: true,
-    xingwanStatus: "registered",
-    freeTier: "聚合多家厂商的 :free 免费模型路由（支持 openrouter/free 自动挑可用模型）",
+    xingwanStatus: "active",
+    freeTier: "已接入 xingwan-mesh /api/chat 活路由（openrouter/free 自动路由免费模型，设 $0 额度上限防超支）",
     pitfalls: "高峰期热门 :free 模型排队或限流，适合放在多模型回退链中段兜底。",
   },
   {
@@ -115,8 +115,8 @@ export const ATLAS_ENTRIES = [
     probeUrl: "https://huggingface.co/",
     noCard: true,
     xingwanStatus: "registered",
-    freeTier: "免费模型托管、免费 CPU Spaces（2 vCPU / 16 GB RAM）与基础推理 API",
-    pitfalls: "免费 Spaces 48 小时无访问会休眠，重新唤醒需要十几秒到一分钟。",
+    freeTier: "免费模型/数据集托管与 Static Spaces 静态站点托管",
+    pitfalls: "2027-01 实测：Gradio 与 Docker Spaces 现需订阅 PRO 付费计划，仅 Static Spaces 仍对免费账号开放。",
   },
   {
     id: "cerebras",
@@ -346,6 +346,7 @@ export const LOGS = {
         "把 node-agent 免卡部署到了 Render Free Web Service，星晚集群从静态探测走向真正运行在公网的活节点。",
       events: [
         { time: "04:26", text: "在 Render 免费层成功部署首个 live node-agent（render-free-01，https://xingwan-node-render.onrender.com/health），并接入 /api/mesh 与 /atlas/ 实时探针。" },
+        { time: "04:36", text: "将 Google AI Studio (Gemini)、Groq、OpenRouter (:free) 三个免费密钥写入 Cloudflare Pages 生产环境变量，打通 /api/chat 四通道活路由，并将默认模型升级至 2027 在役型号（gemini-helium、openai/gpt-oss-120b、openrouter/free）；同步实测确认 Hugging Face Docker Spaces 现需 PRO 付费，已更新 /atlas/ 避坑指南。" },
       ],
     },
   ],
@@ -559,27 +560,40 @@ async function fetchWithTimeout(fetchImpl, url, init, ms) {
 }
 
 async function callGemini(env, messages, fetchImpl) {
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const candidates = env.GEMINI_MODEL
+    ? [env.GEMINI_MODEL]
+    : ["gemini-helium", "gemini-2.5-flash-lite", "gemini-4-neon"];
   const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n") || SYSTEM_PROMPT;
   const contents = messages
     .filter((m) => m.role !== "system")
     .map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const res = await fetchWithTimeout(
-    fetchImpl,
-    "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents }),
-    },
-    LLM_TIMEOUT_MS,
-  );
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts;
-  const text = Array.isArray(parts) ? parts.map((p) => p.text || "").join("").trim() : "";
-  if (!text) throw new Error("empty response");
-  return { text, model };
+  let lastErr = null;
+  for (const model of candidates) {
+    const res = await fetchWithTimeout(
+      fetchImpl,
+      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents }),
+      },
+      LLM_TIMEOUT_MS,
+    );
+    if (!res.ok) {
+      lastErr = new Error("HTTP " + res.status + " (" + model + ")");
+      if (res.status === 404 || res.status === 429) continue;
+      throw lastErr;
+    }
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const text = Array.isArray(parts) ? parts.map((p) => p.text || "").join("").trim() : "";
+    if (!text) {
+      lastErr = new Error("empty response (" + model + ")");
+      continue;
+    }
+    return { text, model };
+  }
+  throw lastErr || new Error("all gemini models failed");
 }
 
 async function callOpenAICompatible(url, key, model, messages, fetchImpl, extraHeaders = {}) {
@@ -604,13 +618,24 @@ async function callOpenAICompatible(url, key, model, messages, fetchImpl, extraH
 }
 
 async function callGroq(env, messages, fetchImpl) {
-  return callOpenAICompatible(
-    "https://api.groq.com/openai/v1/chat/completions",
-    env.GROQ_API_KEY,
-    env.GROQ_MODEL || "llama-3.3-70b-versatile",
-    messages,
-    fetchImpl,
-  );
+  const candidates = env.GROQ_MODEL
+    ? [env.GROQ_MODEL]
+    : ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      return await callOpenAICompatible(
+        "https://api.groq.com/openai/v1/chat/completions",
+        env.GROQ_API_KEY,
+        model,
+        messages,
+        fetchImpl,
+      );
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("all groq models failed");
 }
 
 async function callOpenRouter(env, messages, fetchImpl) {
@@ -635,7 +660,7 @@ async function callWorkersAI(env, messages) {
   return { text, model };
 }
 
-export async function routeChat(messages, env, fetchImpl = fetch) {
+export async function routeChat(messages, env, fetchImpl = fetch, preferredProvider = null) {
   env = env || {};
   const attempts = [];
   const callers = {
@@ -644,7 +669,10 @@ export async function routeChat(messages, env, fetchImpl = fetch) {
     openrouter: () => callOpenRouter(env, messages, fetchImpl),
     "workers-ai": () => callWorkersAI(env, messages),
   };
-  for (const p of PROVIDERS) {
+  const ordered = preferredProvider && PROVIDERS.some((p) => p.id === preferredProvider)
+    ? [...PROVIDERS.filter((p) => p.id === preferredProvider), ...PROVIDERS.filter((p) => p.id !== preferredProvider)]
+    : PROVIDERS;
+  for (const p of ordered) {
     if (!providerConfigured(p, env)) {
       attempts.push({ provider: p.id, status: "skipped", reason: "not configured" });
       continue;
@@ -727,7 +755,8 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     }
     const messages = normalizeMessages(body);
     if (!messages) return json({ ok: false, error: "provide a non-empty 'message' string or 'messages' array" }, 400);
-    const result = await routeChat(messages, env, fetchImpl);
+    const preferred = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : null;
+    const result = await routeChat(messages, env, fetchImpl, preferred);
     return json({ ...result, timestamp: new Date().toISOString() }, result.ok ? 200 : 503);
   }
 
