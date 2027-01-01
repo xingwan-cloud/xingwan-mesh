@@ -161,7 +161,7 @@ async function testWorker() {
 
   res = await run("/api/atlas");
   body = await res.json();
-  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 31 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
+  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 34 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
 
 
   // KV stats & heartbeat tests
@@ -200,6 +200,17 @@ async function testWorker() {
   res = await run("/api/atlas?category=llm");
   body = await res.json();
   check("GET /api/atlas?category=llm filters", res.status === 200 && body.entries.length > 0 && body.entries.every((e) => e.category === "llm"), "llm=" + body.entries?.length);
+
+  res = await mod.handleRequest(
+    req("/api/chat", { method: "POST", body: JSON.stringify({ message: "hi", provider: "gemini", strict: true }) }),
+    { GEMINI_API_KEY: "test-g", GROQ_API_KEY: "test-q" },
+    async (u) => {
+      if (String(u).includes("generativelanguage")) return new Response("fail", { status: 500 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "should not fallback" } }] }), { status: 200 });
+    },
+  );
+  body = await res.json();
+  check("POST /api/chat strict=true disables fallback", res.status === 503 && body.ok === false && body.attempts.length === 1 && body.attempts[0].provider === "gemini", JSON.stringify(body.attempts));
 }
 
 // ---------- portal ----------
@@ -214,7 +225,7 @@ async function testSite() {
   for (const s of scripts) { try { new vm.Script(s); } catch (e) { ok = false; console.log(e.message); } }
   check("site inline JS parses", ok, scripts.length + " script block(s)");
   const secretLike = /(sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{16,}|sk-or-v1-[a-f0-9]{16,})/;
-  const files = ["site/index.html", "worker/src/index.js", "node-agent/server.js", "README.md", "worker/wrangler.toml"];
+  const files = ["site/index.html", "site/atlas/index.html", "site/arena/index.html", "worker/src/index.js", "node-agent/server.js", "README.md", "worker/wrangler.toml"];
   let clean = true;
   for (const f of files) if (secretLike.test(await readFile(path.join(root, f), "utf8"))) { clean = false; console.log("secret-like string in " + f); }
   check("no hardcoded API keys", clean);
@@ -227,6 +238,13 @@ async function testSite() {
   let atlasOk = atlasScripts.length > 0;
   for (const s of atlasScripts) { try { new vm.Script(s); } catch (e) { atlasOk = false; console.log(e.message); } }
   check("atlas inline JS parses", atlasOk, atlasScripts.length + " script block(s)");
+  check("site links to /arena/", html.includes('href="/arena/"'));
+  const arenaHtmlFile = await readFile(path.join(root, "site/arena/index.html"), "utf8");
+  check("arena page has title & /api/chat", arenaHtmlFile.includes("星晚模型擂台") && arenaHtmlFile.includes("/api/chat") && arenaHtmlFile.includes("strict: true"));
+  const arenaScripts = [...arenaHtmlFile.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let arenaOk = arenaScripts.length > 0;
+  for (const s of arenaScripts) { try { new vm.Script(s); } catch (e) { arenaOk = false; console.log(e.message); } }
+  check("arena inline JS parses", arenaOk, arenaScripts.length + " script block(s)");
   void open;
 }
 

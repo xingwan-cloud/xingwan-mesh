@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="星晚模型擂台 — 并行实测 4 路免费大模型 API 的真实响应延迟、吞吐与回答质量。" />
+<meta name="theme-color" content="#1a1030" />
+<title>星晚模型擂台 · Free LLM Arena</title>
+<style>
+  :root {
+    --bg: #120c22;
+    --bg-2: #1d1336;
+    --card: rgba(255, 244, 236, 0.045);
+    --card-border: rgba(255, 214, 196, 0.14);
+    --text: #f6ece6;
+    --muted: #b9a9c4;
+    --twilight: #ff9a76;
+    --rose: #e0679a;
+    --violet: #8b6cf0;
+    --ok: #6fd3a8;
+    --warn: #f2c46d;
+    --bad: #f07b7b;
+    --radius: 18px;
+    --max: 1140px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+    background:
+      radial-gradient(1100px 520px at 80% -10%, rgba(224, 103, 154, 0.28), transparent 60%),
+      radial-gradient(900px 480px at 10% 0%, rgba(255, 154, 118, 0.22), transparent 60%),
+      radial-gradient(800px 600px at 50% 110%, rgba(139, 108, 240, 0.22), transparent 60%),
+      linear-gradient(180deg, var(--bg-2), var(--bg) 60%);
+    min-height: 100vh;
+  }
+  a { color: var(--twilight); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  header.nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: rgba(18, 12, 34, 0.68); border-bottom: 1px solid var(--card-border); }
+  .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { white-space: nowrap; display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
+  .orb { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe1c7, var(--twilight) 45%, var(--rose) 75%, #5b3aa8); box-shadow: 0 0 18px rgba(255, 154, 118, 0.55); }
+  nav ul { display: flex; gap: 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  nav a { color: var(--muted); }
+  nav a:hover, nav a.active { color: var(--text); }
+  main { padding: 34px 0 72px; }
+  .hero { margin-bottom: 24px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 4px 12px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--card); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  h1 { font-size: clamp(28px, 4.5vw, 42px); margin: 12px 0 8px; line-height: 1.2; }
+  .grad { background: linear-gradient(95deg, var(--twilight), var(--rose) 52%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); max-width: 720px; margin: 0; font-size: 15px; }
+
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 20px; backdrop-filter: blur(10px); }
+  .composer { display: grid; gap: 14px; margin-bottom: 20px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-btn {
+    border: 1px solid var(--card-border); background: rgba(255,255,255,0.03); color: var(--muted);
+    padding: 6px 12px; border-radius: 999px; font-size: 12.5px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .chip-btn:hover { border-color: var(--twilight); color: var(--text); background: rgba(255, 154, 118, 0.12); }
+  textarea {
+    width: 100%; min-height: 86px; resize: vertical; border-radius: 14px;
+    border: 1px solid var(--card-border); background: rgba(12, 8, 24, 0.65);
+    color: var(--text); font: inherit; padding: 12px 14px; outline: none;
+  }
+  textarea:focus { border-color: var(--twilight); box-shadow: 0 0 0 3px rgba(255, 154, 118, 0.16); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+  .toggles label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--card-border); background: rgba(255,255,255,0.025); cursor: pointer; }
+  .toggles input { accent-color: var(--twilight); }
+  .actions { display: flex; gap: 10px; align-items: center; }
+  .btn {
+    border: 0; border-radius: 12px; padding: 10px 18px; font-weight: 600; font-size: 14px; cursor: pointer;
+    background: linear-gradient(95deg, var(--twilight), var(--rose)); color: #190d28; transition: opacity 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.ghost { background: transparent; border: 1px solid var(--card-border); color: var(--text); font-weight: 500; }
+
+  .summary-bar { display: none; margin-bottom: 20px; }
+  .summary-bar.show { display: block; }
+  .bar-row { display: grid; grid-template-columns: 170px 1fr 84px; gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }
+  .bar-track { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--twilight), var(--violet)); transition: width 0.35s ease; }
+  .bar-fill.fast { background: linear-gradient(90deg, var(--ok), #4db8ff); }
+  .bar-fill.fail { background: var(--bad); }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } .bar-row { grid-template-columns: 120px 1fr 70px; } }
+  .arena-card { display: flex; flex-direction: column; gap: 10px; min-height: 240px; position: relative; }
+  .arena-card.winner { border-color: rgba(111, 211, 168, 0.55); box-shadow: 0 0 24px rgba(111, 211, 168, 0.12); }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .p-name { font-weight: 700; font-size: 15.5px; }
+  .p-model { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; word-break: break-all; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .badge { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--card-border); color: var(--muted); white-space: nowrap; }
+  .badge.ok { border-color: rgba(111,211,168,0.45); color: var(--ok); background: rgba(111,211,168,0.08); }
+  .badge.run { border-color: rgba(242,196,109,0.45); color: var(--warn); background: rgba(242,196,109,0.08); }
+  .badge.bad { border-color: rgba(240,123,123,0.45); color: var(--bad); background: rgba(240,123,123,0.08); }
+  .reply {
+    flex: 1; white-space: pre-wrap; word-break: break-word; font-size: 14px; color: var(--text);
+    background: rgba(10, 6, 20, 0.45); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 14px;
+    max-height: 340px; overflow-y: auto;
+  }
+  .reply.empty { color: var(--muted); font-style: italic; }
+  .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .mini-btn {
+    border: 1px solid var(--card-border); background: transparent; color: var(--muted);
+    padding: 4px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+  }
+  .mini-btn:hover { color: var(--text); border-color: var(--twilight); }
+  .mini-btn.voted { border-color: var(--ok); color: var(--ok); background: rgba(111,211,168,0.1); }
+
+  .score-box { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .score-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--card-border); background: rgba(255,255,255,0.03); color: var(--text); font-size: 12.5px; }
+  footer { margin-top: 48px; padding: 20px 0; border-top: 1px solid var(--card-border); font-size: 13px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="orb"></span><span>星晚 · Xingwan Mesh</span></a>
+    <nav aria-label="导航">
+      <ul>
+        <li><a href="/">主页</a></li>
+        <li><a href="/atlas/">活地图</a></li>
+        <li><a href="/arena/" class="active">模型擂台</a></li>
+        <li><a href="https://github.com/xingwan-cloud/xingwan-mesh" target="_blank" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow"><span class="dot"></span>4 路 $0 免卡大模型并行实测 · 实时直连 /api/chat (strict=true)</span>
+    <h1>星晚<span class="grad">模型擂台</span> · Free LLM Arena</h1>
+    <p class="lead">输入一个问题，同时向 Google Gemini、Groq、OpenRouter (:free) 与 Cloudflare Workers AI 发起真实并行推理请求，直观对比延迟、吐字速度与回答质量。支持盲测投票。</p>
+  </section>
+
+  <section class="card composer">
+    <div class="presets" id="presets">
+      <button type="button" class="chip-btn" data-prompt="用三句话解释为什么边缘计算（Edge Computing）能降低全球用户访问延迟，每句不超过25字。">⚡ 边缘计算三句总结</button>
+      <button type="button" class="chip-btn" data-prompt="写一个不超过12行的 JavaScript 函数，实现带并发上限限制的 asyncPool(limit, tasks)。只给代码和一句注释。">💻 12行并发池代码</button>
+      <button type="button" class="chip-btn" data-prompt="如果预算为 $0 且不能绑信用卡，你会如何组合免费云资源搭建一个带数据库的个人后端？给出3个具体组件。">☁️ $0 免卡架构方案</button>
+      <button type="button" class="chip-btn" data-prompt="以「凌晨五点的服务器机房」为题写一首三行俳句，带一点科幻浪漫感。">🌌 凌晨五点机房俳句</button>
+    </div>
+    <textarea id="prompt" placeholder="输入你想让 4 个免费大模型同台竞技的问题…（Ctrl/Cmd + Enter 立即开赛）"></textarea>
+    <div class="controls">
+      <div class="toggles" id="provider-toggles">
+        <label><input type="checkbox" value="gemini" checked /> Gemini</label>
+        <label><input type="checkbox" value="groq" checked /> Groq</label>
+        <label><input type="checkbox" value="openrouter" checked /> OpenRouter :free</label>
+        <label><input type="checkbox" value="workers-ai" checked /> Workers AI</label>
+        <label title="隐藏模型名称，投票后揭晓"><input type="checkbox" id="blind-mode" /> 盲测模式</label>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="reveal-btn" style="display:none;">揭晓模型身份</button>
+        <button type="button" class="btn" id="run-btn">开始并行测速</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card summary-bar" id="summary-bar">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong>本轮延迟对比</strong>
+      <span id="summary-meta" style="font-size:12.5px;color:var(--muted);"></span>
+    </div>
+    <div id="bars"></div>
+  </section>
+
+  <section class="grid" id="arena-grid" aria-live="polite"></section>
+
+  <section class="card score-box">
+    <div>🏆 本次会话盲测/点赞榜（仅保存在本地浏览器）：</div>
+    <div class="score-pills" id="score-pills"></div>
+  </section>
+
+  <footer>
+    星晚 · xingwan-mesh 开源实验项目 · 全程运行于 $0 免卡多云与免费模型 API · <a href="/">返回主页</a> · <a href="/atlas/">查看免费算力活地图</a>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var PROVIDERS = [
+    { id: "gemini", label: "Google AI Studio · Gemini", hint: "免费直连 · 通用推理" },
+    { id: "groq", label: "Groq LPU", hint: "LPU 极速推理 · OpenAI 兼容" },
+    { id: "openrouter", label: "OpenRouter (:free)", hint: "免费模型自动路由" },
+    { id: "workers-ai", label: "Cloudflare Workers AI", hint: "边缘原生命中 · 10k neurons/日" }
+  ];
+
+  var state = {
+    running: false,
+    blind: false,
+    revealed: false,
+    results: {},
+    order: PROVIDERS.map(function (p) { return p.id; }),
+    votes: { gemini: 0, groq: 0, openrouter: 0, "workers-ai": 0 },
+    roundVoted: null
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function shuffle(arr) {
+    var copy = arr.slice();
+    for (var i = copy.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function selectedProviders() {
+    var boxes = document.querySelectorAll("#provider-toggles input[type=checkbox][value]");
+    var out = [];
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].checked) out.push(boxes[i].value);
+    }
+    return out;
+  }
+
+  function renderScores() {
+    var el = $("score-pills");
+    el.innerHTML = PROVIDERS.map(function (p) {
+      return '<span class="pill">' + esc(p.label.split(" ")[0]) + ': <b>' + (state.votes[p.id] || 0) + '</b> 票</span>';
+    }).join("");
+  }
+
+  function renderBars() {
+    var barBox = $("summary-bar");
+    var ids = state.order.filter(function (id) { return state.results[id]; });
+    var finished = ids.filter(function (id) { return state.results[id].status === "ok" || state.results[id].status === "error"; });
+    if (!finished.length) {
+      barBox.classList.remove("show");
+      return;
+    }
+    barBox.classList.add("show");
+    var okTimes = finished.filter(function (id) { return state.results[id].status === "ok"; }).map(function (id) { return state.results[id].ms; });
+    var minMs = okTimes.length ? Math.min.apply(null, okTimes) : 0;
+    var maxMs = Math.max.apply(null, finished.map(function (id) { return state.results[id].ms || 1; }));
+    $("summary-meta").textContent = okTimes.length
+      ? ("成功 " + okTimes.length + "/" + ids.length + " · 最快 " + minMs + " ms")
+      : ("全部失败 (" + finished.length + "/" + ids.length + ")");
+
+    $("bars").innerHTML = ids.map(function (id, idx) {
+      var r = state.results[id];
+      var p = PROVIDERS.find(function (x) { return x.id === id; });
+      var name = (state.blind && !state.revealed) ? ("匿名选手 #" + (idx + 1)) : (p ? p.label : id);
+      var pct = r.ms ? Math.max(8, Math.round((r.ms / (maxMs || 1)) * 100)) : 8;
+      var cls = r.status === "error" ? "fail" : (r.status === "ok" && r.ms === minMs ? "fast" : "");
+      var label = r.status === "running" ? (r.ms + " ms…") : (r.status === "ok" ? (r.ms + " ms") : ("失败 " + r.ms + " ms"));
+      return (
+        '<div class="bar-row">' +
+          '<div>' + esc(name) + '</div>' +
+          '<div class="bar-track"><div class="bar-fill ' + cls + '" style="width:' + pct + '%"></div></div>' +
+          '<div style="text-align:right;font-variant-numeric:tabular-nums;">' + esc(label) + '</div>' +
+        '</div>'
+      );
+    }).join("");
+  }
+
+  function renderGrid() {
+    var grid = $("arena-grid");
+    var okTimes = state.order
+      .map(function (id) { return state.results[id]; })
+      .filter(function (r) { return r && r.status === "ok"; })
+      .map(function (r) { return r.ms; });
+    var fastestMs = okTimes.length ? Math.min.apply(null, okTimes) : null;
+
+    grid.innerHTML = state.order.map(function (id, idx) {
+      var p = PROVIDERS.find(function (x) { return x.id === id; });
+      var r = state.results[id] || { status: "idle", text: "", ms: 0, model: "" };
+      var hideIdentity = state.blind && !state.revealed;
+      var title = hideIdentity ? ("匿名选手 #" + (idx + 1)) : (p ? p.label : id);
+      var sub = hideIdentity ? "盲测中 · 投票或点击揭晓查看模型" : (r.model || (p ? p.hint : ""));
+      var isWinner = r.status === "ok" && fastestMs !== null && r.ms === fastestMs;
+
+      var badgeHtml = "";
+      if (r.status === "running") {
+        badgeHtml = '<span class="badge run">推理中 · ' + r.ms + ' ms</span>';
+      } else if (r.status === "ok") {
+        badgeHtml = (isWinner ? '<span class="badge ok">⚡ 最快</span>' : '') + '<span class="badge ok">' + r.ms + ' ms</span>';
+      } else if (r.status === "error") {
+        badgeHtml = '<span class="badge bad">失败 · ' + r.ms + ' ms</span>';
+      } else {
+        badgeHtml = '<span class="badge">待命</span>';
+      }
+
+      var replyText = r.status === "idle"
+        ? "点击上方「开始并行测速」，观察该免费模型后端的真实响应表现。"
+        : (r.status === "running" ? "正在向免费边缘中枢发起推理请求…" : (r.text || r.error || "(空回复)"));
+
+      var chars = r.status === "ok" ? r.text.length : 0;
+      var cps = (r.status === "ok" && r.ms > 0) ? Math.round((chars / (r.ms / 1000)) * 10) / 10 : 0;
+      var footLeft = r.status === "ok" ? (chars + " 字 · " + cps + " 字/秒") : (r.status === "error" ? "请稍后重试或切换模型" : "strict=true 直连");
+      var voted = state.roundVoted === id;
+
+      return (
+        '<article class="card arena-card ' + (isWinner ? 'winner' : '') + '">' +
+          '<div class="card-head">' +
+            '<div><div class="p-name">' + esc(title) + '</div><div class="p-model">' + esc(sub) + '</div></div>' +
+            '<div class="badges">' + badgeHtml + '</div>' +
+          '</div>' +
+          '<div class="reply ' + (r.status === "idle" || r.status === "running" ? "empty" : "") + '">' + esc(replyText) + '</div>' +
+          '<div class="card-foot">' +
+            '<span>' + esc(footLeft) + '</span>' +
+            '<div style="display:flex;gap:6px;">' +
+              (r.status === "ok" ? '<button type="button" class="mini-btn ' + (voted ? 'voted' : '') + '" data-vote="' + esc(id) + '">' + (voted ? '已点赞 ✓' : '👍 最佳回答') + '</button>' : '') +
+              (r.status === "ok" ? '<button type="button" class="mini-btn" data-copy="' + esc(id) + '">复制</button>' : '') +
+            '</div>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join("");
+  }
+
+  async function runArena() {
+    if (state.running) return;
+    var prompt = $("prompt").value.trim();
+    if (!prompt) {
+      $("prompt").focus();
+      return;
+    }
+    var chosen = selectedProviders();
+    if (!chosen.length) {
+      alert("请至少勾选 1 个免费模型后端。");
+      return;
+    }
+
+    state.running = true;
+    state.blind = $("blind-mode").checked;
+    state.revealed = !state.blind;
+    state.roundVoted = null;
+    state.order = state.blind ? shuffle(chosen) : chosen;
+    state.results = {};
+    $("run-btn").disabled = true;
+    $("run-btn").textContent = "并行推理中…";
+    $("reveal-btn").style.display = state.blind ? "inline-block" : "none";
+
+    var startedAt = Date.now();
+    state.order.forEach(function (id) {
+      state.results[id] = { status: "running", text: "", error: "", ms: 0, model: "" };
+    });
+    renderGrid();
+    renderBars();
+
+    var timer = setInterval(function () {
+      var now = Date.now();
+      state.order.forEach(function (id) {
+        if (state.results[id] && state.results[id].status === "running") {
+          state.results[id].ms = now - startedAt;
+        }
+      });
+      renderGrid();
+      renderBars();
+    }, 120);
+
+    await Promise.all(state.order.map(async function (id) {
+      var t0 = Date.now();
+      try {
+        var res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: prompt, provider: id, strict: true })
+        });
+        var data = await res.json().catch(function () { return {}; });
+        var elapsed = Date.now() - t0;
+        if (res.ok && data.ok) {
+          state.results[id] = {
+            status: "ok",
+            text: data.reply || "",
+            model: data.model || id,
+            ms: elapsed
+          };
+        } else {
+          var reason = (data.attempts && data.attempts[0] && data.attempts[0].reason) || data.error || ("HTTP " + res.status);
+          state.results[id] = {
+            status: "error",
+            error: "调用失败：" + reason,
+            model: id,
+            ms: elapsed
+          };
+        }
+      } catch (err) {
+        state.results[id] = {
+          status: "error",
+          error: "网络异常：" + String(err && err.message ? err.message : err),
+          model: id,
+          ms: Date.now() - t0
+        };
+      }
+      renderGrid();
+      renderBars();
+    }));
+
+    clearInterval(timer);
+    state.running = false;
+    $("run-btn").disabled = false;
+    $("run-btn").textContent = "再来一轮测速";
+    renderGrid();
+    renderBars();
+  }
+
+  $("presets").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-prompt]");
+    if (!btn) return;
+    $("prompt").value = btn.getAttribute("data-prompt");
+    $("prompt").focus();
+  });
+
+  $("run-btn").addEventListener("click", runArena);
+  $("prompt").addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runArena();
+  });
+
+  $("reveal-btn").addEventListener("click", function () {
+    state.revealed = true;
+    $("reveal-btn").style.display = "none";
+    renderGrid();
+    renderBars();
+  });
+
+  $("arena-grid").addEventListener("click", function (e) {
+    var vBtn = e.target.closest("[data-vote]");
+    if (vBtn) {
+      var id = vBtn.getAttribute("data-vote");
+      if (state.roundVoted === id) return;
+      if (state.roundVoted) state.votes[state.roundVoted] = Math.max(0, (state.votes[state.roundVoted] || 0) - 1);
+      state.roundVoted = id;
+      state.votes[id] = (state.votes[id] || 0) + 1;
+      if (state.blind && !state.revealed) {
+        state.revealed = true;
+        $("reveal-btn").style.display = "none";
+      }
+      renderScores();
+      renderGrid();
+      renderBars();
+      return;
+    }
+    var cBtn = e.target.closest("[data-copy]");
+    if (cBtn) {
+      var cid = cBtn.getAttribute("data-copy");
+      var text = state.results[cid] && state.results[cid].text;
+      if (text && navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () {
+          cBtn.textContent = "已复制";
+          setTimeout(function () { cBtn.textContent = "复制"; }, 1200);
+        });
+      }
+    }
+  });
+
+  renderScores();
+  renderGrid();
+})();
+</script>
+</body>
+</html>

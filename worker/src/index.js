@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.3.2";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -416,6 +416,39 @@ export const ATLAS_ENTRIES = [
     freeTier: "2027-01-10 关停预警：官网已正式公告 Val Town 将于 2027 年 1 月 10 日关闭服务",
     pitfalls: "原 $0 免卡 10 万次/天 Serverless JS 平台即将停服，请勿再在其上部署任何新项目或迁移依赖。",
   },
+  {
+    id: "tidb-cloud-starter",
+    name: "TiDB Cloud Starter",
+    category: "database",
+    url: "https://tidbcloud.com/",
+    probeUrl: "https://tidbcloud.com/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方 Starter 永久免费层（原 Serverless，$0 免卡）：每组织最多 5 个免费实例，单实例每月 5 GiB 行存 + 5 GiB 列存 + 5,000 万 RU（全组织合计 25 GiB + 25 GiB + 2.5 亿 RU/月），兼容 MySQL 8.0 与 HTAP",
+    pitfalls: "创建第 6 个实例或升级 Scalable 才需绑卡；公开连接计入 RU，建议配合连接池与索引控制 RU 消耗。",
+  },
+  {
+    id: "convex",
+    name: "Convex",
+    category: "database",
+    url: "https://www.convex.dev/",
+    probeUrl: "https://www.convex.dev/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027 官方 Free 免费层（$0 免卡，硬上限防超额）：1–6 开发者、40 Deployments、100 万次/月函数调用、20 GB-hr Action 计算、0.5 GB 数据库 + 1 GB 文件存储 + 0.5 GB 向量/全文检索、1 GB/月 I/O，内置实时同步、Cron 与 Auth",
+    pitfalls: "Free 层达到硬上限会直接限流而不扣费；自定义域名需升级 Professional（$25/开发者/月）。",
+  },
+  {
+    id: "choreo",
+    name: "WSO2 Choreo",
+    category: "compute",
+    url: "https://wso2.com/choreo/pricing",
+    probeUrl: "https://wso2.com/choreo/pricing",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "2027-01 实测避坑：官方定价页已移除免费开发者层，现仅保留 Team（$150/component/月）与 Enterprise 方案",
+    pitfalls: "早期技术博客常把 Choreo 列为免费容器 PaaS，2027 已无免卡免费层，请改用 Cloady / Render / Leapcell。",
+  },
 ];
 
 export const LOGS = {
@@ -771,7 +804,7 @@ async function callWorkersAI(env, messages) {
   return { text, model };
 }
 
-export async function routeChat(messages, env, fetchImpl = fetch, preferredProvider = null) {
+export async function routeChat(messages, env, fetchImpl = fetch, preferredProvider = null, strictProvider = false) {
   env = env || {};
   const attempts = [];
   const callers = {
@@ -780,8 +813,11 @@ export async function routeChat(messages, env, fetchImpl = fetch, preferredProvi
     openrouter: () => callOpenRouter(env, messages, fetchImpl),
     "workers-ai": () => callWorkersAI(env, messages),
   };
-  const ordered = preferredProvider && PROVIDERS.some((p) => p.id === preferredProvider)
-    ? [...PROVIDERS.filter((p) => p.id === preferredProvider), ...PROVIDERS.filter((p) => p.id !== preferredProvider)]
+  const hasPreferred = Boolean(preferredProvider && PROVIDERS.some((p) => p.id === preferredProvider));
+  const ordered = hasPreferred
+    ? (strictProvider
+      ? PROVIDERS.filter((p) => p.id === preferredProvider)
+      : [...PROVIDERS.filter((p) => p.id === preferredProvider), ...PROVIDERS.filter((p) => p.id !== preferredProvider)])
     : PROVIDERS;
   for (const p of ordered) {
     if (!providerConfigured(p, env)) {
@@ -950,7 +986,8 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     const messages = normalizeMessages(body);
     if (!messages) return json({ ok: false, error: "provide a non-empty 'message' string or 'messages' array" }, 400);
     const preferred = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : null;
-    const result = await routeChat(messages, env, fetchImpl, preferred);
+    const strict = body.strict === true;
+    const result = await routeChat(messages, env, fetchImpl, preferred, strict);
     if (hasKv(env)) {
       await updateStats(env, (s) => {
         s.counters.chatRequests = (s.counters.chatRequests || 0) + 1;
