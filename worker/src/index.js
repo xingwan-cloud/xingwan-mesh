@@ -21,7 +21,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, COHERE_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.4.3";
+export const VERSION = "0.4.4";
 const KV_STATS_KEY = "mesh:stats";
 const KV_MESH_THROTTLE_MS = 60_000;
 const MAX_HEARTBEAT_NODES = 20;
@@ -325,9 +325,9 @@ export const ATLAS_ENTRIES = [
     url: "https://neon.com/",
     probeUrl: "https://neon.com/",
     noCard: true,
-    xingwanStatus: "probed",
-    freeTier: "2027 官方免费层（$0 永久免卡）：100 个项目、每项目 100 CU-hr/月、1 GB 存储、5 GB 出站、最高 2 CU（8 GB RAM），另含 5 GB 对象存储 + Managed Better Auth + AI Gateway",
-    pitfalls: "空闲自动缩容至 0，首次冷启动约几百毫秒；支持 HTTP SQL 驱动直连 Cloudflare Workers。",
+    xingwanStatus: "live",
+    freeTier: "2027-01-02 已免卡免手机号开通 xingwan-pg-01（PostgreSQL 18，AWS 新加坡 ap-southeast-1）：$0 永久 Free Plan，每项目 1 GB 存储、100 compute hours/月、自动扩展最高 2 CU、10 分支、6 小时历史恢复",
+    pitfalls: "空闲自动缩容至 0，首次冷启动约几百毫秒；支持 HTTP SQL 驱动直连 Cloudflare Workers（已与 KV / D1 / Upstash Redis 组成完整免费四件套）。",
   },
   {
     id: "turso",
@@ -549,6 +549,28 @@ export const ATLAS_ENTRIES = [
     freeTier: "2025-07-08 停服避坑：Glitch 官方已永久终止 Web 应用托管与用户主页（控制台亦于 2025 年底关闭）",
     pitfalls: "大量老教程仍推荐 Glitch 免费跑 Node.js Bot，2027 年已彻底下线，请改用 Render / Cloady / Wasmer / blitz.cloud。",
   },
+  {
+    id: "aiven-free",
+    name: "Aiven Free Tier (PG / OpenSearch / Valkey)",
+    category: "infra",
+    url: "https://aiven.io/free-tier",
+    probeUrl: "https://aiven.io/free-tier",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027-01 核验：$0 永久免卡（非 30 天试用），含托管 PostgreSQL（1 GB 存储 / 1 GB RAM）、OpenSearch（20 GB 存储 / 4 GB RAM / 20 分片，适合向量检索与 RAG）、Valkey（1 GB RAM）",
+    pitfalls: "重要时效提醒：官网明确公告 Aiven 的免费 Kafka 层将于 2027 年 1 月 16 日退役下线，仅建议新开 PG / OpenSearch / Valkey。",
+  },
+  {
+    id: "backblaze-b2",
+    name: "Backblaze B2 对象存储",
+    category: "infra",
+    url: "https://www.backblaze.com/cloud-storage/pricing",
+    probeUrl: "https://www.backblaze.com/cloud-storage/pricing",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "2027-01 核验：前 10 GB 对象存储永久免费，兼容 S3 API，每月赠送高达已用存储 3 倍的免费出站流量与免费基础事务",
+    pitfalls: "免费出站按月均存储量 3 倍计算（例如存 10 GB 免费出站 30 GB/月），超出部分才按量计费。",
+  },
 ];
 
 export const LOGS = {
@@ -596,6 +618,7 @@ export const LOGS = {
         { time: "06:15", text: "升级中枢至 v0.4.1，上线基于 Cloudflare D1 SQLite 的全球边缘留言板「星晚信号台」/beacons/（GET/POST /api/beacons）；同步实测确认 Hugging Face Inference Providers 免费月额度已取消、GitHub Models 已于 2026-07-30 退役，并收录 blitz.cloud 欧洲免卡 Docker 托管，/atlas/ 扩充至 43 条。" },
         { time: "06:28", text: "免卡免手机号开通德国欧洲节点 blitz.cloud（GitHub OAuth xingwan-cloud，0 EUR，2 vCPU / 512 MB RAM / 10 GB 存储），成功部署上线星晚第 4 个真实在线节点暨首个欧洲节点 blitz-eu-01（https://xingwan-node-blitz.xingwan-cloud.prod.page/health，Node v20.20.2，已持续向 /api/heartbeat 回传心跳），同步升级中枢至 v0.4.2 并接入 /api/mesh 与 /atlas/ 实时探针。" },
         { time: "06:35", text: "免卡免手机号开通 Upstash Serverless Redis 首个亚太新加坡持久化存储节点（xingwan-redis-01，AWS ap-southeast-1，50 万次命令/月、250 MB 存储、10 GB/月流量）；同步实测 Qdrant Cloud 确认其 Free Cluster 强制要求绑卡防滥用，核验 Resend（100 封/天免卡）与 Glitch（2025-07-08 已停服），清理 /atlas/ 2 项历史重复条目并升级中枢至 v0.4.3。" },
+        { time: "06:45", text: "免卡免手机号开通 Neon Serverless PostgreSQL 18（项目 xingwan-pg-01，AWS 新加坡 ap-southeast-1，1 GB 存储 / 100 CU-hr/月 / 最高 2 CU / 10 分支，已 Active），至此凑齐 KV + D1 SQLite + Upstash Redis + Neon Postgres 完整 $0 免卡四件套；同步核验 Aiven Free Tier（免卡含 20 GB/4 GB RAM OpenSearch，并标记免费 Kafka 将于 2027-01-16 退役）与 Backblaze B2（10 GB 免费 S3 存储），升级中枢至 v0.4.4。" },
       ],
     },
   ],
