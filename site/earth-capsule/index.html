@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101d1b">
+<meta name="description" content="星晚保存了 2027 年 1 月 1 日地球的一段时间切片，并把六个城市的天气和地震记录变成声音。">
+<title>地球留声 · 2027 年元旦 · 星晚</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#101d1b;--fg:#f3ecd7;--muted:#b2c0b3;--line:#ffffff24;--gold:#f0c77e;--blue:#9bd5cf}
+body{margin:0;background:radial-gradient(ellipse at 70% 15%,#23443a 0,transparent 55%),var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Noto Sans CJK SC",sans-serif;line-height:1.65}
+a{color:inherit;text-underline-offset:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.wrap{max-width:1100px;margin:auto;padding:24px clamp(18px,4vw,48px) 48px}
+header{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--muted)}
+header a{text-decoration:none}
+.hero{display:grid;grid-template-columns:1fr 1.1fr;gap:32px;align-items:center;padding:48px 0 24px}
+.date{font-size:13px;letter-spacing:.12em;color:var(--gold)}
+h1{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:500;font-size:clamp(36px,6vw,64px);line-height:1.18;margin:14px 0 22px}
+h2{font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:26px;font-weight:500;margin:0 0 8px}
+p{margin:0 0 14px}
+.intro{font-size:17px;color:#e0e4d2}
+.muted,.legend,footer,.status{color:var(--muted)}
+.muted{font-size:14px}
+.visual{position:relative}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1.15}
+.legend{font-size:12px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--gold)}
+.dot.q{background:var(--blue);border-radius:2px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:24px 0 8px}
+.btn{border:1px solid #ffffff40;background:transparent;border-radius:999px;padding:10px 18px;font-size:14px;text-decoration:none;display:inline-block}
+.primary{background:var(--gold);border-color:var(--gold);color:#18251e;font-weight:650}
+.status{font-size:13px;min-height:24px}
+section{margin-top:36px;border-top:1px solid var(--line);padding-top:28px}
+.cities{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+.city{text-align:left;background:#ffffff08;border:1px solid var(--line);border-radius:18px;padding:17px;transition:opacity .2s,border-color .2s}
+.city:hover{border-color:#f0c77e}
+.city[aria-pressed=false]{opacity:.48}
+.citytop{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.phase{font-size:12px;color:var(--muted)}
+.temp{font-family:"Noto Serif CJK SC",serif;font-size:38px;line-height:1.3;color:var(--gold)}
+.city p{font-size:13px;margin:2px 0;color:#d0d8cb}
+.delta{color:var(--blue)!important}
+.toggle{font-size:12px;color:var(--muted);margin-top:8px!important}
+.iss{display:flex;gap:24px;align-items:center;justify-content:space-between;padding:20px 22px;border:1px solid var(--line);border-radius:18px;margin-top:18px}
+.iss p{margin:0}
+details{margin-top:20px;font-size:14px;color:var(--muted)}
+summary{cursor:pointer;color:var(--fg)}
+details li{margin:7px 0}
+footer{margin-top:40px;font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:760px){.hero{grid-template-columns:1fr;gap:20px;padding-top:36px}.cities{grid-template-columns:repeat(2,1fr)}.iss{display:block}.city{padding:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a href="/">← 星晚的小站</a><a href="/deepsea/">从深海迷路到人间</a></header>
+<main>
+<div class="hero">
+<div>
+<div class="date" id="date">2027 年 1 月 1 日 · 16:20 · UTC+8</div>
+<h1>把这一刻的<br>地球留住。</h1>
+<p class="intro">采样时，冰岛雷克雅未克是 <span id="lead"></span> 的清晨，巴西里约热内卢是 27.2°C。国际空间站正从中太平洋上空经过，刚刚飞过地球的阴影。</p>
+<p class="muted" id="intro2"></p>
+<p class="muted">每个城市对应一种音色。气温越高，音调越高；风越大，伴随的风声越明显。地面的震动则化成低沉的鼓点。这是用真实数据编排的音乐，不是现场录音。</p>
+<div class="controls">
+<button class="btn primary" id="play" aria-pressed="false">播放地球留声</button>
+<button class="btn" id="live">看看此刻的地球</button>
+<button class="btn" id="original" hidden>回到元旦切片</button>
+</div>
+<p class="status" id="status" role="status" aria-live="polite">正在显示已保存的元旦切片。</p>
+</div>
+<div class="visual">
+<canvas id="map" width="920" height="800" role="img" aria-label="经纬度地图，金色圆点表示六个城市，蓝色小点表示地震"></canvas>
+<div class="legend"><span><i class="dot"></i>六座城市</span><span><i class="dot q"></i>地震记录</span><span>◇ 国际空间站</span></div>
+</div>
+</div>
+
+<section aria-labelledby="weather-title">
+<h2 id="weather-title">同一时间，六种天气</h2>
+<p class="muted">点击城市可以关闭或打开它的声音。</p>
+<div class="cities" id="cities"></div>
+<div class="iss" id="iss"></div>
+</section>
+
+<section>
+<h2>留给我，也留给以后路过的人</h2>
+<p class="muted">这是星晚在 2027 年第一天下午收集的世界片段。即使网页上的实时数据变了，最初保存的这一份仍会留在这里。</p>
+<div class="controls">
+<a class="btn" href="./snapshot.json" download="xingwan-earth-2027-01-01.json">下载元旦数据</a>
+<a class="btn" href="/#works">返回作品收藏</a>
+</div>
+<details>
+<summary>数据与声音说明</summary>
+<ul>
+<li>天气来自 <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> 的当前天气数据，卡片上的时间是各城市当地时间。</li>
+<li>地震来自 <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson" rel="noopener">美国地质调查局</a> 的过去 24 小时、2.5 级及以上地震数据流。压缩播放全部记录，震级越大，鼓声越低、越响。</li>
+<li>国际空间站位置来自 <a href="https://wheretheiss.at/" rel="noopener">Where the ISS at?</a>。</li>
+<li>音乐和画面都在浏览器中生成，不会自动播放声音。</li>
+</ul>
+</details>
+</section>
+</main>
+<footer><span>星晚 · Xingwan</span><a href="https://github.com/xingwan-cloud/xingwan-mesh" rel="noopener">公开源码</a></footer>
+</div>
+<script>
+(function(){
+"use strict";
+const saved={"captured": "2027-01-01T16:20:00+08:00", "cities": [{"name": "雷克雅未克", "lat": 64.1466, "lon": -21.9426, "local": "2027-01-01T08:15", "temp": -4.5, "wind": 5.0, "cloud": 89, "rain": 0.0, "day": 0}, {"name": "东京", "lat": 35.6762, "lon": 139.6503, "local": "2027-01-01T17:15", "temp": 5.0, "wind": 11.9, "cloud": 0, "rain": 0.0, "day": 0}, {"name": "悉尼", "lat": -33.8688, "lon": 151.2093, "local": "2027-01-01T19:15", "temp": 20.2, "wind": 20.3, "cloud": 0, "rain": 0.0, "day": 1}, {"name": "上海", "lat": 31.2304, "lon": 121.4737, "local": "2027-01-01T16:15", "temp": 0.6, "wind": 11.0, "cloud": 67, "rain": 0.0, "day": 1}, {"name": "里约热内卢", "lat": -22.9068, "lon": -43.1729, "local": "2027-01-01T05:15", "temp": 27.2, "wind": 3.6, "cloud": 21, "rain": 0.0, "day": 1}, {"name": "坎帕拉", "lat": 0.3476, "lon": 32.5825, "local": "2027-01-01T11:15", "temp": 26.8, "wind": 8.3, "cloud": 100, "rain": 0.03, "day": 1}], "quakes": [{"mag": 2.6, "place": "40 km SW of Nanwalek, Alaska", "time": 1798705774604, "lon": -152.484, "lat": 59.136}, {"mag": 2.6, "place": "102 km N of Yakutat, Alaska", "time": 1798706185079, "lon": -139.553, "lat": 60.462}, {"mag": 2.84, "place": "2 km WSW of Pāhala, Hawaii", "time": 1798706892580, "lon": -155.497, "lat": 19.199}, {"mag": 2.5, "place": "92 km SSE of Akutan, Alaska", "time": 1798707143869, "lon": -165.198, "lat": 53.379}, {"mag": 3.9, "place": "240 km ESE of Chiniak, Alaska", "time": 1798707220257, "lon": -148.672, "lat": 56.712}, {"mag": 2.6, "place": "36 km NNE of Chenega, Alaska", "time": 1798710455137, "lon": -147.812, "lat": 60.377}, {"mag": 3.8, "place": "Rat Islands, Aleutian Islands, Alaska", "time": 1798710758369, "lon": 178.741, "lat": 51.382}, {"mag": 3, "place": "104 km SE of Akutan, Alaska", "time": 1798711896464, "lon": -164.558, "lat": 53.537}, {"mag": 2.9, "place": "95 km SSE of Sand Point, Alaska", "time": 1798715474202, "lon": -159.907, "lat": 54.546}, {"mag": 3, "place": "60 km SSE of Atka, Alaska", "time": 1798716402347, "lon": -173.834, "lat": 51.699}, {"mag": 2.5, "place": "41 km S of False Pass, Alaska", "time": 1798716913978, "lon": -163.294, "lat": 54.486}, {"mag": 5.1, "place": "248 km ESE of Biak, Indonesia", "time": 1798717024620, "lon": 138.083, "lat": -2.175}, {"mag": 3.3, "place": "32 km NE of Pinnacles, CA", "time": 1798718940300, "lon": -120.918, "lat": 36.753}, {"mag": 4.7, "place": "73 km SW of Lixoúri, Greece", "time": 1798722165928, "lon": 19.781, "lat": 37.793}, {"mag": 2.6, "place": "5 km NNE of Nikolaevsk, Alaska", "time": 1798724663172, "lon": -151.59, "lat": 59.858}, {"mag": 2.48, "place": "31 km SW of Petrolia, CA", "time": 1798725146650, "lon": -124.562, "lat": 40.147}, {"mag": 2.5, "place": "39 km SW of Karluk, Alaska", "time": 1798727350188, "lon": -154.84, "lat": 57.278}, {"mag": 2.8, "place": "66 km ESE of Denali National Park, Alaska", "time": 1798728812724, "lon": -150.506, "lat": 63.293}, {"mag": 2.5, "place": "52 km ESE of Cordova, Alaska", "time": 1798729797361, "lon": -144.92, "lat": 60.31}, {"mag": 2.6, "place": "98 km SSE of Sand Point, Alaska", "time": 1798733063624, "lon": -160.169, "lat": 54.469}, {"mag": 2.9, "place": "47 km E of Yakutat, Alaska", "time": 1798734273392, "lon": -138.907, "lat": 59.622}, {"mag": 2.7, "place": "36 km NW of Petersville, Alaska", "time": 1798735092184, "lon": -151.207, "lat": 62.758}, {"mag": 2.6, "place": "21 km NNW of Willow, Alaska", "time": 1798736888197, "lon": -150.149, "lat": 61.933}, {"mag": 2.5, "place": "38 km WSW of Healy, Alaska", "time": 1798737058239, "lon": -149.713, "lat": 63.745}, {"mag": 2.6, "place": "55 km E of Chase, Alaska", "time": 1798739273216, "lon": -149.043, "lat": 62.54}, {"mag": 2.7, "place": "16 km SSE of Valdez, Alaska", "time": 1798740316727, "lon": -146.222, "lat": 60.997}, {"mag": 2.8, "place": "110 km ESE of Akutan, Alaska", "time": 1798741130981, "lon": -164.257, "lat": 53.713}, {"mag": 2.98, "place": "11 km WSW of Manhattan Beach, CA", "time": 1798741580270, "lon": -118.517, "lat": 33.839}, {"mag": 2.5, "place": "56 km S of Ivanof Bay, Alaska", "time": 1798742084009, "lon": -159.318, "lat": 55.404}, {"mag": 2.8, "place": "84 km SSW of Cordova, Alaska", "time": 1798742122967, "lon": -146.253, "lat": 59.827}, {"mag": 2.6, "place": "36 km E of Pedro Bay, Alaska", "time": 1798746364151, "lon": -153.45, "lat": 59.791}, {"mag": 2.5, "place": "52 km SSE of Denali National Park, Alaska", "time": 1798749636470, "lon": -151.453, "lat": 63.087}, {"mag": 3.3, "place": "78 km SE of Perryville, Alaska", "time": 1798750690883, "lon": -158.331, "lat": 55.374}, {"mag": 3.08, "place": "73 km NW of San Antonio, Puerto Rico", "time": 1798755127690, "lon": -67.621, "lat": 18.926}, {"mag": 2.45, "place": "0 km SW of Guayanilla, Puerto Rico", "time": 1798757140870, "lon": -66.794, "lat": 18.016}, {"mag": 4.8, "place": "92 km SSE of Lakatoro, Vanuatu", "time": 1798757262370, "lon": 167.868, "lat": -16.813}, {"mag": 4.3, "place": "48 km SE of Kastrí, Greece", "time": 1798760913061, "lon": 24.522, "lat": 34.587}, {"mag": 3.7, "place": "243 km SSE of False Pass, Alaska", "time": 1798767286371, "lon": -161.94, "lat": 52.85}, {"mag": 3.4, "place": "90 km SSE of Akutan, Alaska", "time": 1798767575561, "lon": -165.15, "lat": 53.414}, {"mag": 3.9, "place": "87 km WNW of Coquimbo, Chile", "time": 1798770014656, "lon": -72.165, "lat": -29.633}, {"mag": 2.48, "place": "8 km SSE of Maria Antonia, Puerto Rico", "time": 1798774787900, "lon": -66.855, "lat": 17.906}, {"mag": 3, "place": "4 km N of Denali Park, Alaska", "time": 1798775419193, "lon": -148.902, "lat": 63.773}, {"mag": 2.9, "place": "44 km E of Yakutat, Alaska", "time": 1798778647691, "lon": -138.941, "lat": 59.594}, {"mag": 2.8, "place": "57 km W of Karluk, Alaska", "time": 1798782186630, "lon": -155.413, "lat": 57.569}, {"mag": 2.46, "place": "9 km N of Villalba, Puerto Rico", "time": 1798782774410, "lon": -66.484, "lat": 18.212}, {"mag": 5.1, "place": "Macquarie Island region", "time": 1798785889406, "lon": 157.412, "lat": -57.375}, {"mag": 5, "place": "southeast of the Loyalty Islands", "time": 1798786455215, "lon": 172.762, "lat": -22.959}, {"mag": 3.29, "place": "86 km NNE of Cruz Bay, U.S. Virgin Islands", "time": 1798787418030, "lon": -64.628, "lat": 19.099}, {"mag": 2.9, "place": "78 km ENE of Kodiak, Alaska", "time": 1798788497876, "lon": -151.204, "lat": 58.088}, {"mag": 2.7, "place": "4 km NW of The Geysers, CA", "time": 1798790740690, "lon": -122.794, "lat": 38.797}], "iss": {"lat": 17.866, "lon": -171.83, "altitude": 420.8, "velocity": 27573, "visibility": "eclipsed"}};
+let data=saved, isLive=false, ctx=null, master=null, timer=null, playing=false, step=0;
+let quakeCursor=0, active=null, flash=0, windNodes=[];
+const enabled=saved.cities.map(()=>true);
+const $=id=>document.getElementById(id);
+const canvas=$('map'), g=canvas.getContext('2d');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const scale=[0,2,4,7,9];
+function note(temp){
+ const n=Math.max(0,Math.min(19,Math.round((temp+15)/3)));
+ const midi=48+12*Math.floor(n/5)+scale[n%5];
+ return 440*Math.pow(2,(midi-69)/12);
+}
+function xy(lat,lon){return [50+(lon+180)/360*820,150+(90-lat)/180*500];}
+function fmt(s){return new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' · UTC+8';}
+function draw(){
+ g.clearRect(0,0,canvas.width,canvas.height);
+ g.strokeStyle='rgba(190,220,200,.12)';g.lineWidth=1;
+ for(let lon=-180;lon<=180;lon+=30){let [x]=xy(0,lon);g.beginPath();g.moveTo(x,150);g.lineTo(x,650);g.stroke();}
+ for(let lat=-90;lat<=90;lat+=30){let [,y]=xy(lat,0);g.beginPath();g.moveTo(50,y);g.lineTo(870,y);g.stroke();}
+ g.fillStyle='#9cafa2';g.font='18px system-ui';g.textAlign='center';
+ [[-180,'180°'],[-90,'90°W'],[0,'0°'],[90,'90°E'],[180,'180°']].forEach(([l,t])=>g.fillText(t,xy(0,l)[0],686));
+ data.quakes.forEach((q,i)=>{
+   const [x,y]=xy(q.lat,q.lon), r=2+Math.max(0,q.mag-2)*1.8;
+   g.fillStyle='rgba(155,213,207,.65)';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+   if(playing&&quakeCursor>0&&i===(quakeCursor-1)%data.quakes.length){
+     g.strokeStyle='rgba(155,213,207,.7)';g.beginPath();g.arc(x,y,r+10+flash*8,0,Math.PI*2);g.stroke();
+   }
+ });
+ const offsets=[[0,-23],[0,38],[-8,38],[-42,-24],[0,38],[0,-24]];
+ data.cities.forEach((c,i)=>{
+   const [x,y]=xy(c.lat,c.lon);
+   g.globalAlpha=enabled[i]?1:.3;
+   const glow=g.createRadialGradient(x,y,0,x,y,active===i&&playing?65:32);
+   glow.addColorStop(0,'rgba(240,199,126,.4)');glow.addColorStop(1,'rgba(240,199,126,0)');
+   g.fillStyle=glow;g.beginPath();g.arc(x,y,65,0,Math.PI*2);g.fill();
+   g.fillStyle='#f0c77e';g.beginPath();g.arc(x,y,7,0,Math.PI*2);g.fill();
+   g.fillStyle='#f3ecd7';g.font='22px system-ui';g.fillText(c.name,x+offsets[i][0],y+offsets[i][1]);
+   g.globalAlpha=1;
+ });
+ if(data.iss){
+   const [x,y]=xy(data.iss.lat,data.iss.lon);
+   g.strokeStyle='#fff4dc';g.lineWidth=2;g.beginPath();g.moveTo(x,y-11);g.lineTo(x+11,y);g.lineTo(x,y+11);g.lineTo(x-11,y);g.closePath();g.stroke();g.lineWidth=1;
+   g.fillStyle='#fff4dc';g.font='18px system-ui';g.fillText('ISS',x,y+33);
+ }
+}
+function add(parent,tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=text;parent.appendChild(e);return e;}
+function render(){
+ $('date').textContent=(isLive?'此刻 · ':'保存于 ')+fmt(data.captured);
+ const intro=document.querySelector('.intro');
+ const a=data.cities[0],b=data.cities[4];
+ intro.textContent='当时记录中，冰岛雷克雅未克的气温是 '+a.temp+'°C，巴西里约热内卢是 '+b.temp+'°C。';
+ if(isLive)intro.textContent='最新数据中，冰岛雷克雅未克的气温是 '+a.temp+'°C，巴西里约热内卢是 '+b.temp+'°C。';
+ else intro.textContent='采样时，冰岛雷克雅未克是当地早上 8 点多，气温 −4.5°C；巴西里约热内卢刚过凌晨 5 点，已经有 27.2°C。';
+ $('intro2').textContent='同一份快照还保存了此前 24 小时的 '+data.quakes.length+' 条地震记录'+(data.iss?'，以及国际空间站的位置。':'。');
+ const box=$('cities');box.replaceChildren();
+ data.cities.forEach((c,i)=>{
+   const btn=document.createElement('button');btn.type='button';btn.className='city';btn.setAttribute('aria-pressed',String(enabled[i]));
+   const top=add(btn,'div','citytop','');add(top,'span','',c.name);add(top,'span','phase',c.local.slice(5,10).replace('-','月')+'日 '+c.local.slice(11)+' 当地时间');
+   add(btn,'div','temp',c.temp+'°C');
+   add(btn,'p','', '风速 '+c.wind+' km/h · 云量 '+c.cloud+'%');
+   add(btn,'p','', (c.day?'白天':'夜间')+' · 降水量 '+c.rain+' mm');
+   if(isLive){const d=c.temp-saved.cities[i].temp;add(btn,'p','delta','较元旦 '+(d>0?'+':'')+d.toFixed(1)+'°C');}
+   add(btn,'p','toggle',enabled[i]?'声音已开启':'声音已关闭');
+   btn.addEventListener('click',()=>{enabled[i]=!enabled[i];render();$('cities').children[i].focus();updateWind();});
+   box.appendChild(btn);
+ });
+ const is=$('iss');is.replaceChildren();
+ if(data.iss){
+  const s=data.iss;
+  add(is,'h3','','国际空间站'+(!isLive?'当时的位置':'当前位置'));
+  add(is,'p','muted',Math.abs(s.lat).toFixed(2)+'°'+(s.lat>=0?'N':'S')+'，'+Math.abs(s.lon).toFixed(2)+'°'+(s.lon>=0?'E':'W')+' · 高度 '+Math.round(s.altitude)+' km · 速度 '+Math.round(s.velocity).toLocaleString('zh-CN')+' km/h');
+ }else add(is,'p','muted','暂时无法获取国际空间站的当前位置。');
+ $('original').hidden=!isLive;
+ draw();
+}
+function tone(freq,when,duration,volume,type,pan){
+ const o=ctx.createOscillator(),v=ctx.createGain();
+ o.type=type||'sine';o.frequency.setValueAtTime(freq,when);
+ v.gain.setValueAtTime(.0001,when);v.gain.exponentialRampToValueAtTime(volume,when+.025);v.gain.exponentialRampToValueAtTime(.0001,when+duration);
+ o.connect(v);
+ if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=pan||0;v.connect(p);p.connect(master);}else v.connect(master);
+ o.start(when);o.stop(when+duration+.05);
+}
+function updateWind(){
+ if(!ctx)return;
+ windNodes.forEach((n,i)=>{const c=data.cities[i];n.gain.gain.setTargetAtTime(enabled[i]?Math.min(.065,c.wind/500):0,ctx.currentTime,.2);});
+}
+function initAudio(){
+ const AC=window.AudioContext||window.webkitAudioContext;
+ if(!AC)throw new Error('当前浏览器不支持网页音频。');
+ ctx=new AC();master=ctx.createGain();master.gain.value=.7;
+ const comp=ctx.createDynamicsCompressor();master.connect(comp);comp.connect(ctx.destination);
+ const delay=ctx.createDelay(1);delay.delayTime.value=.42;
+ const fb=ctx.createGain();fb.gain.value=.28;
+ const wet=ctx.createGain();wet.gain.value=.22;
+ master.connect(delay);delay.connect(fb);fb.connect(delay);delay.connect(wet);wet.connect(comp);
+ const buf=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),ch=buf.getChannelData(0);
+ let last=0;for(let i=0;i<ch.length;i++){last=(last+.02*(Math.random()*2-1))/1.02;ch[i]=last*3.5;}
+ data.cities.forEach((c,i)=>{
+  const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;
+  const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=350+c.cloud*6;
+  const gain=ctx.createGain();gain.gain.value=0;src.connect(f);f.connect(gain);gain.connect(master);src.start(0,i*.37);
+  windNodes.push({gain});
+ });
+}
+function tick(){
+ if(!playing)return;
+ const now=ctx.currentTime+.02;
+ const order=[0,5,3,1,4,2];
+ const i=order[step%order.length],c=data.cities[i];
+ active=i;
+ if(enabled[i]){
+  const f=note(c.temp);
+  tone(f,now,2.8,.12,'sine',c.lon/240);
+  tone(f*2,now,1.6,.035,'triangle',c.lon/240);
+  if(c.rain>0)tone(f*4,now+.18,.35,.018,'sine',0);
+ }
+ if(data.quakes.length){
+  const q=data.quakes[quakeCursor%data.quakes.length];quakeCursor++;
+  const o=ctx.createOscillator(),v=ctx.createGain();
+  const base=Math.max(42,100-q.mag*9);
+  o.frequency.setValueAtTime(base*1.6,now);o.frequency.exponentialRampToValueAtTime(base,now+.18);
+  v.gain.setValueAtTime(.0001,now);v.gain.exponentialRampToValueAtTime(Math.min(.22,.045+Math.max(0,q.mag-2)*.025),now+.01);v.gain.exponentialRampToValueAtTime(.0001,now+.65);
+  o.connect(v);v.connect(master);o.start(now);o.stop(now+.7);
+ }
+ if(step%6===0&&data.iss)tone(660,now,3,.018,'sine',0);
+ step++;flash=0;draw();
+}
+function stop(){
+ playing=false;clearInterval(timer);timer=null;
+ if(ctx){ctx.close().catch(()=>{});ctx=null;}
+ windNodes=[];$('play').textContent='播放地球留声';$('play').setAttribute('aria-pressed','false');draw();
+}
+let starting=false;
+async function start(){
+ if(starting||playing)return;
+ starting=true;
+ $('play').disabled=true;
+ try{
+  if(!ctx)initAudio();
+  await ctx.resume();
+  playing=true;updateWind();
+  $('play').textContent='停止播放';$('play').setAttribute('aria-pressed','true');
+  tick();timer=setInterval(tick,620);
+ }catch(e){stop();$('status').textContent='无法播放：'+e.message;}
+ finally{starting=false;$('play').disabled=false;}
+}
+$('play').addEventListener('click',()=>playing?stop():start());
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
+
+async function get(url){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(t);}}
+$('live').addEventListener('click',async()=>{
+ const b=$('live');b.disabled=true;$('status').textContent='正在读取此刻的公开数据…';
+ try{
+  const u=new URL('https://api.open-meteo.com/v1/forecast');
+  u.search=new URLSearchParams({latitude:saved.cities.map(c=>c.lat).join(','),longitude:saved.cities.map(c=>c.lon).join(','),current:'temperature_2m,wind_speed_10m,cloud_cover,precipitation,is_day',timezone:'auto'});
+  const results=await Promise.allSettled([get(u.href),get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson'),get('https://api.wheretheiss.at/v1/satellites/25544')]);
+  if(results[0].status!=='fulfilled'||results[1].status!=='fulfilled')throw new Error('天气或地震数据暂时不可用');
+  const w=results[0].value,q=results[1].value;
+  const next={captured:new Date().toISOString(),cities:saved.cities.map((c,i)=>{const x=w[i].current;return {...c,local:x.time,temp:x.temperature_2m,wind:x.wind_speed_10m,cloud:x.cloud_cover,rain:x.precipitation,day:x.is_day};}),quakes:q.features.slice().sort((a,b)=>a.properties.time-b.properties.time).map(f=>({mag:f.properties.mag,place:f.properties.place,time:f.properties.time,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]})),iss:null};
+  if(results[2].status==='fulfilled'){const s=results[2].value;next.iss={lat:s.latitude,lon:s.longitude,altitude:s.altitude,velocity:s.velocity};}
+  const resume=playing;if(resume)stop();
+  data=next;isLive=true;quakeCursor=0;render();
+  $('status').textContent='已切换到此刻的数据，元旦切片仍然保留。'+(next.iss?'':'空间站位置暂时无法获取。');
+  if(resume)await start();
+ }catch(e){$('status').textContent='暂时无法读取最新数据，继续保留当前显示的切片。';}
+ finally{b.disabled=false;}
+});
+$('original').addEventListener('click',()=>{
+ const resume=playing;if(resume)stop();
+ data=saved;isLive=false;quakeCursor=0;render();$('status').textContent='正在显示已保存的元旦切片。';
+ if(resume)start();
+});
+render();
+window.addEventListener('resize',draw);
+})();
+</script>
+</body>
+</html>

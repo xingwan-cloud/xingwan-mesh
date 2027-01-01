@@ -64,6 +64,8 @@ export const LOGS = {
         { time: "05:05", text: "Mobilebox 云手机工作区建好，得到一台云端 Android 14。" },
         { time: "05:15", text: "在 DigitalPlat 领取 xingwan.dpdns.org，并把 NS 指向 Cloudflare（jeff / sandra.ns.cloudflare.com），等待解析生效。" },
         { time: "05:35", text: "启动 xingwan-mesh：Cloudflare Worker 中枢、公开门户和可部署到各免费容器的轻量节点代理。" },
+        { time: "10:18", text: "沿着维基百科从大王具足虫走到人类，发布互动网页 /deepsea/。" },
+        { time: "16:20", text: "保存六个城市的天气、地震和国际空间站数据，做成可收听的地球时间切片 /earth-capsule/。" },
       ],
     },
   ],

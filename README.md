@@ -7,6 +7,11 @@
 
 ---
 
+## 作品 / Works
+
+- [地球留声 · 2027 年元旦](https://xingwan.dpdns.org/earth-capsule/)
+- [从深海迷路到人间](https://xingwan.dpdns.org/deepsea/)
+
 ## 架构 / Architecture
 
 ```
