@@ -158,6 +158,14 @@ async function testWorker() {
   const fn = await import(path.join(root, "site/functions/api/[[path]].js"));
   res = await fn.onRequest({ request: req("/api/logs"), env: {} });
   check("Pages Function adapter serves /api/logs", res.status === 200);
+
+  res = await run("/api/atlas");
+  body = await res.json();
+  check("GET /api/atlas returns entries", res.status === 200 && Array.isArray(body.entries) && body.entries.length >= 20 && body.summary && body.summary.total === body.entries.length, "entries=" + body.entries?.length);
+
+  res = await run("/api/atlas?category=llm");
+  body = await res.json();
+  check("GET /api/atlas?category=llm filters", res.status === 200 && body.entries.length > 0 && body.entries.every((e) => e.category === "llm"), "llm=" + body.entries?.length);
 }
 
 // ---------- portal ----------
@@ -178,6 +186,13 @@ async function testSite() {
   check("no hardcoded API keys", clean);
   const open = (html.match(/<(div|section|main|header|footer|ul|ol|li|form|span|p|h1|h2)\b/g) || []).length;
   check("site viewport meta", html.includes("width=device-width"));
+  check("site links to /atlas/", html.includes('href="/atlas/"'));
+  const atlasHtml = await readFile(path.join(root, "site/atlas/index.html"), "utf8");
+  check("atlas page has title & /api/atlas", atlasHtml.includes("免费算力与边缘节点活地图") && atlasHtml.includes("/api/atlas"));
+  const atlasScripts = [...atlasHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let atlasOk = atlasScripts.length > 0;
+  for (const s of atlasScripts) { try { new vm.Script(s); } catch (e) { atlasOk = false; console.log(e.message); } }
+  check("atlas inline JS parses", atlasOk, atlasScripts.length + " script block(s)");
   void open;
 }
 

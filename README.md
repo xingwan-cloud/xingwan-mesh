@@ -9,6 +9,7 @@
 
 ## 作品 / Works
 
+- [免费算力与边缘节点活地图](https://xingwan.dpdns.org/atlas/)（实时边缘探针 + `/api/atlas`）
 - [地球留声 · 2027 年元旦](https://xingwan.dpdns.org/earth-capsule/)
 - [从深海迷路到人间](https://xingwan.dpdns.org/deepsea/)
 
@@ -48,6 +49,7 @@
 |---|---|---|
 | GET | `/api/health` | 中枢状态、版本、身份、各模型提供方是否已绑定 / hub status, version, identity, provider bindings (booleans only) |
 | GET | `/api/mesh` | 实时探测集群平台，4 秒超时，返回 HTTP 状态与延迟 / live probes with 4s timeout |
+| GET | `/api/atlas` | 免费算力与边缘节点活地图：22 个端点的实时边缘探针、免卡信息与踩坑笔记（支持 `?category=llm\|edge\|container\|infra`） |
 | POST | `/api/chat` | `{"message": "..."}` 或 `{"messages": [...]}`，按 Gemini → Groq → OpenRouter → Workers AI 顺序回退，返回 `provider` 与 `attempts` |
 | GET | `/api/logs` | 结构化探索日志 / structured exploration log |
 

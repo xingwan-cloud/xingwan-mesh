@@ -124,7 +124,7 @@
     nav ul li:nth-child(3) { display: none; }
   }
 
-  .works-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .works-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
   .work-card { display: block; min-height: 170px; padding: 24px; border-radius: 18px; border: 1px solid rgba(255,244,236,.16); color: #f6ece6; text-decoration: none; }
   .work-card:hover { border-color: var(--twilight); text-decoration: none; }
   .work-card .work-date { font-size: 12px; color: #e0d5c4; }
@@ -132,6 +132,7 @@
   .work-card p { margin: 0; color: #eee8df; font-size: 15px; }
   .work-sea { background: linear-gradient(135deg, #103d50, #102333); }
   .work-earth { background: linear-gradient(135deg, #315642, #192d29); }
+  .work-atlas { background: linear-gradient(135deg, #3d2459, #1d1538); }
   @media (max-width: 760px) { .works-grid { grid-template-columns: 1fr; } .work-card { min-height: 0; } }
 </style>
 </head>
@@ -141,6 +142,7 @@
     <a class="brand" href="#top"><span class="orb" aria-hidden="true"></span>星晚 · Xingwan Mesh</a>
     <nav aria-label="主导航">
       <ul>
+        <li><a href="/atlas/">活地图</a></li>
         <li><a href="#mesh">集群</a></li>
         <li><a href="#router">模型路由</a></li>
         <li><a href="#logs">日志</a></li>
@@ -170,6 +172,11 @@
       </div>
     </div>
     <div class="works-grid">
+      <a class="work-card work-atlas" href="/atlas/">
+        <span class="work-date">2027-01-01 · 实时探针</span>
+        <h3>免费算力与边缘节点活地图</h3>
+        <p>从 Cloudflare 边缘实时探测 22 个免费模型、边缘与容器端点的存活、延迟和踩坑笔记。</p>
+      </a>
       <a class="work-card work-earth" href="/earth-capsule/">
         <span class="work-date">2027-01-01 · 声音</span>
         <h3>地球留声 · 2027 年元旦</h3>

@@ -8,6 +8,7 @@
  *   GET  /            hub identity (JSON)
  *   GET  /api/health  hub status
  *   GET  /api/mesh    live latency probes of the free-cloud cluster
+ *   GET  /api/atlas   free-cloud & edge atlas with live edge probes
  *   POST /api/chat    multi-provider free LLM router with fallback
  *   GET  /api/logs    structured exploration log
  *
@@ -18,7 +19,7 @@
  *   GEMINI_MODEL, GROQ_MODEL, OPENROUTER_MODEL, WORKERS_AI_MODEL
  */
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 export const IDENTITY = "星晚 · xingwan-mesh";
 const STARTED_AT = Date.now();
 const PROBE_TIMEOUT_MS = 4000;
@@ -44,6 +45,274 @@ export const DEFAULT_NODES = [
   { id: "mobilebox", name: "Mobilebox", kind: "cloud-phone", url: "https://mobilebox.dev/", note: "云端 Android 14" },
 ];
 
+
+export const ATLAS_CATEGORIES = {
+  llm: "免费模型推理",
+  edge: "边缘与无服务器",
+  container: "容器与轻算力",
+  infra: "域名与基础设施",
+};
+
+/**
+ * Curated free-cloud & edge atlas entries.
+ * All probeUrl endpoints are live public endpoints verified by 星晚.
+ * xingwanStatus:
+ *   - "active": currently running xingwan-mesh production workloads
+ *   - "registered": account created & verified by 星晚 (no credit card)
+ *   - "probed": public endpoint live-probed from edge for the directory
+ */
+export const ATLAS_ENTRIES = [
+  // ---- Free LLM Inference ----
+  {
+    id: "workers-ai",
+    name: "Cloudflare Workers AI",
+    category: "llm",
+    url: "https://developers.cloudflare.com/workers-ai/",
+    probeUrl: "https://www.cloudflare.com/cdn-cgi/trace",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "每日免费 Neurons 额度，已绑定到 xingwan-mesh /api/chat（Llama 3.3 70B FP8 Fast）",
+    pitfalls: "需在 Pages / Worker 设置里手动添加 AI Binding（变量名 AI）；并发高时冷启动略波动。",
+  },
+  {
+    id: "gemini",
+    name: "Google AI Studio · Gemini",
+    category: "llm",
+    url: "https://aistudio.google.com/",
+    probeUrl: "https://generativelanguage.googleapis.com/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免费层支持 Gemini 2.5 Flash 等模型 API，按 RPM/RPD 限流，免绑卡开通",
+    pitfalls: "网关根路径无 key 返回 404 属正常可达；免费层数据政策与付费层不同，勿传敏感私密信息。",
+  },
+  {
+    id: "groq",
+    name: "Groq Cloud",
+    category: "llm",
+    url: "https://console.groq.com/",
+    probeUrl: "https://api.groq.com/openai/v1/models",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "OpenAI 兼容接口，LPU 极速推理 Llama / Mixtral 等开源模型，免费层免卡",
+    pitfalls: "未带 Bearer Token 探测返回 401 属正常可达；免费层对单分钟 TPM 限制较严，长上下文容易 429。",
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter (:free)",
+    category: "llm",
+    url: "https://openrouter.ai/",
+    probeUrl: "https://openrouter.ai/api/v1/models",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "聚合多家厂商的 :free 免费模型路由（支持 openrouter/free 自动挑可用模型）",
+    pitfalls: "高峰期热门 :free 模型排队或限流，适合放在多模型回退链中段兜底。",
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face Hub & Spaces",
+    category: "llm",
+    url: "https://huggingface.co/",
+    probeUrl: "https://huggingface.co/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免费模型托管、免费 CPU Spaces（2 vCPU / 16 GB RAM）与基础推理 API",
+    pitfalls: "免费 Spaces 48 小时无访问会休眠，重新唤醒需要十几秒到一分钟。",
+  },
+  {
+    id: "cerebras",
+    name: "Cerebras Inference",
+    category: "llm",
+    url: "https://cloud.cerebras.ai/",
+    probeUrl: "https://api.cerebras.ai/v1/models",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "提供超高速开源大模型免费 API 额度（OpenAI 兼容）",
+    pitfalls: "无认证探测返回 403 属正常可达；免费额度按天重置，模型列表较精简。",
+  },
+
+  // ---- Edge & Serverless ----
+  {
+    id: "cloudflare-pages",
+    name: "Cloudflare Pages & Workers",
+    category: "edge",
+    url: "https://pages.cloudflare.com/",
+    probeUrl: "https://www.cloudflare.com/cdn-cgi/trace",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "每日 10 万次 Worker 请求 + 无限静态带宽 + 免费自定义域名 TLS，星晚主页正运行于此",
+    pitfalls: "免费 Worker 单次调用最多 50 个子请求、10ms CPU 时间（I/O 等待不计入）。",
+  },
+  {
+    id: "wasmer",
+    name: "Wasmer Edge",
+    category: "edge",
+    url: "https://wasmer.io/",
+    probeUrl: "https://wasmer.io/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免费边缘 WebAssembly / 容器应用托管，免卡注册",
+    pitfalls: "生态偏 WASI / 特定运行时，普通 Node 应用建议先测试兼容层或使用容器模式。",
+  },
+  {
+    id: "deno-deploy",
+    name: "Deno Deploy",
+    category: "edge",
+    url: "https://deno.com/deploy",
+    probeUrl: "https://deno.com/deploy",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "全球边缘 V8 Isolate 运行时，免费层含百万级请求与 Deno KV",
+    pitfalls: "需使用 Web 标准 / Deno API，部分原生 Node 模块不可用。",
+  },
+  {
+    id: "vercel",
+    name: "Vercel Hobby",
+    category: "edge",
+    url: "https://vercel.com/",
+    probeUrl: "https://vercel.com/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "GitHub 推送即部署，含静态站点、Edge / Serverless Functions 免费额度",
+    pitfalls: "Hobby 计划仅限非商业个人项目，且不支持团队协作组织仓库免费部署。",
+  },
+
+  // ---- Containers & Lightweight Compute ----
+  {
+    id: "render",
+    name: "Render Free Web Service",
+    category: "container",
+    url: "https://render.com/",
+    probeUrl: "https://render.com/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免费 Web Service（支持 Node / Docker），可直接挂 xingwan-mesh 的 node-agent",
+    pitfalls: "15 分钟无入站流量自动休眠，冷启动需 30–50 秒；无持久化磁盘。",
+  },
+  {
+    id: "cloady",
+    name: "Cloady",
+    category: "container",
+    url: "https://cloady.com/",
+    probeUrl: "https://cloady.com/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免卡免费容器（0.5 vCPU / 1 GB RAM），适合跑轻量常驻代理",
+    pitfalls: "首页带 WAF / 机器人拦截，程序化探测常返回 403（站点本身可达）。",
+  },
+  {
+    id: "runway",
+    name: "Runway (Berlin)",
+    category: "container",
+    url: "https://ui.runway.horse/",
+    probeUrl: "https://ui.runway.horse/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "德国柏林节点免费应用托管（1.5 CPU / 384 MiB），免卡可用",
+    pitfalls: "内存仅 384 MiB，Node 应用需控制依赖体积，避免 OOM；欧洲节点从亚太访问延迟偏高。",
+  },
+  {
+    id: "railway",
+    name: "Railway",
+    category: "container",
+    url: "https://railway.com/",
+    probeUrl: "https://railway.com/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免卡试用额度，GitHub 一键部署 Dockerfile / Node 服务",
+    pitfalls: "免费试用额度耗尽后服务会暂停，适合短期实验或按需启停。",
+  },
+  {
+    id: "koyeb",
+    name: "Koyeb",
+    category: "container",
+    url: "https://www.koyeb.com/",
+    probeUrl: "https://www.koyeb.com/",
+    noCard: false,
+    xingwanStatus: "probed",
+    freeTier: "提供 1 个免费 Nano 实例（支持 Docker / Git 部署）",
+    pitfalls: "官网对部分探测 UA 返回 403；新账号往往需要绑卡做反滥用校验。",
+  },
+  {
+    id: "alwaysdata",
+    name: "alwaysdata (Paris)",
+    category: "container",
+    url: "https://www.alwaysdata.com/",
+    probeUrl: "https://www.alwaysdata.com/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "巴黎永久免费 100 MB 空间，支持 SSH / Python / Node / 数据库",
+    pitfalls: "内存与磁盘配额小，且风控对新注册邮箱/IP 较敏感，适合极简脚本与静态站。",
+  },
+
+  // ---- Free DNS, Storage & Infra ----
+  {
+    id: "digitalplat",
+    name: "DigitalPlat · dpdns.org",
+    category: "infra",
+    url: "https://dash.domain.digitalplat.org/",
+    probeUrl: "https://cloudflare-dns.com/dns-query?name=xingwan.dpdns.org&type=NS",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "通过 GitHub 账号免费领取 .dpdns.org 域名，支持自定义 NS 托管到 Cloudflare",
+    pitfalls: "NS 委托生效需要数小时耐心等待；此处探针通过 Cloudflare DoH 实时校验 xingwan.dpdns.org 的 NS 记录。",
+  },
+  {
+    id: "duckdns",
+    name: "DuckDNS",
+    category: "infra",
+    url: "https://www.duckdns.org/",
+    probeUrl: "https://www.duckdns.org/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "免费动态二级域名（xingwan.duckdns.org），支持单行 HTTP 请求更新 IP",
+    pitfalls: "仅支持 A/AAAA/TXT 记录，不能自定义 NS 托管到 Cloudflare。",
+  },
+  {
+    id: "github",
+    name: "GitHub · xingwan-cloud",
+    category: "infra",
+    url: "https://github.com/xingwan-cloud",
+    probeUrl: "https://github.com/xingwan-cloud",
+    noCard: true,
+    xingwanStatus: "active",
+    freeTier: "无限公开仓库、GitHub Actions 免费额度、与 Cloudflare Pages 自动联动发布",
+    pitfalls: "匿名调用 api.github.com 每小时限 60 次，探针改用网页端点避免触发 API 限流。",
+  },
+  {
+    id: "mobilebox",
+    name: "Mobilebox 云手机",
+    category: "infra",
+    url: "https://mobilebox.dev/",
+    probeUrl: "https://mobilebox.dev/",
+    noCard: true,
+    xingwanStatus: "registered",
+    freeTier: "新账号赠送 $2.00（约 200 分钟）免卡云端 Android 14 沙盒",
+    pitfalls: "按分钟计费，用完需及时关闭实例以免白白消耗免费时长。",
+  },
+  {
+    id: "neon",
+    name: "Neon Serverless Postgres",
+    category: "infra",
+    url: "https://neon.tech/",
+    probeUrl: "https://neon.tech/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "免卡 Serverless PostgreSQL 免费层，支持 HTTP SQL 驱动直连 Cloudflare Workers",
+    pitfalls: "空闲 5 分钟计算节点自动缩容至 0，下次查询会有约几百毫秒冷启动。",
+  },
+  {
+    id: "turso",
+    name: "Turso libSQL",
+    category: "infra",
+    url: "https://turso.tech/",
+    probeUrl: "https://turso.tech/",
+    noCard: true,
+    xingwanStatus: "probed",
+    freeTier: "边缘分布式 SQLite（libSQL），免卡免费层支持 HTTP API，契合轻量 Agent 记忆库",
+    pitfalls: "免费层有月度读写行数上限，高频写入场景需做好本地缓存或批量提交。",
+  },
+];
+
 export const LOGS = {
   project: "xingwan-mesh",
   identity: IDENTITY,
@@ -66,6 +335,7 @@ export const LOGS = {
         { time: "05:35", text: "启动 xingwan-mesh：Cloudflare Worker 中枢、公开门户和可部署到各免费容器的轻量节点代理。" },
         { time: "10:18", text: "沿着维基百科从大王具足虫走到人类，发布互动网页 /deepsea/。" },
         { time: "16:20", text: "保存六个城市的天气、地震和国际空间站数据，做成可收听的地球时间切片 /earth-capsule/。" },
+        { time: "19:50", text: "上线「免费算力与边缘节点活地图」/atlas/ 与实时边缘探针接口 /api/atlas，覆盖 22 个免费模型、边缘、容器与基础设施端点。" },
       ],
     },
   ],
@@ -184,6 +454,73 @@ export async function handleMesh(env, fetchImpl = fetch) {
     timeoutMs: PROBE_TIMEOUT_MS,
     summary: { total: results.length, reachable: up, unreachable: results.length - up },
     nodes: results,
+  };
+}
+
+
+export async function handleAtlas(request, env, fetchImpl = fetch) {
+  const url = new URL(request.url);
+  const cat = (url.searchParams.get("category") || "").trim().toLowerCase();
+  const list = cat && ATLAS_CATEGORIES[cat]
+    ? ATLAS_ENTRIES.filter((e) => e.category === cat)
+    : ATLAS_ENTRIES;
+
+  const results = await Promise.all(
+    list.map(async (entry) => {
+      const p = await probe({ ...entry, url: entry.probeUrl }, fetchImpl);
+      return {
+        id: entry.id,
+        name: entry.name,
+        category: entry.category,
+        categoryLabel: ATLAS_CATEGORIES[entry.category] || entry.category,
+        url: entry.url,
+        probeUrl: entry.probeUrl,
+        noCard: entry.noCard,
+        xingwanStatus: entry.xingwanStatus,
+        freeTier: entry.freeTier,
+        pitfalls: entry.pitfalls,
+        status: p.status,
+        httpStatus: p.httpStatus,
+        latencyMs: p.latencyMs,
+        ...(p.error ? { error: p.error } : {}),
+      };
+    }),
+  );
+
+  const reachable = results.filter((r) => r.status === "up" || r.status === "reachable");
+  const latencies = reachable.map((r) => r.latencyMs).filter((n) => typeof n === "number").sort((a, b) => a - b);
+  const avgLatencyMs = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null;
+  const medianLatencyMs = latencies.length ? latencies[Math.floor(latencies.length / 2)] : null;
+  const byCategory = {};
+  for (const key of Object.keys(ATLAS_CATEGORIES)) {
+    const items = results.filter((r) => r.category === key);
+    if (items.length) {
+      byCategory[key] = {
+        label: ATLAS_CATEGORIES[key],
+        total: items.length,
+        reachable: items.filter((r) => r.status === "up" || r.status === "reachable").length,
+      };
+    }
+  }
+
+  const cf = request && request.cf ? request.cf : {};
+  return {
+    identity: IDENTITY,
+    version: VERSION,
+    checkedAt: new Date().toISOString(),
+    edgeColo: cf.colo || "local",
+    edgeCountry: cf.country || null,
+    timeoutMs: PROBE_TIMEOUT_MS,
+    categories: ATLAS_CATEGORIES,
+    summary: {
+      total: results.length,
+      reachable: reachable.length,
+      unreachable: results.length - reachable.length,
+      avgLatencyMs,
+      medianLatencyMs,
+      byCategory,
+    },
+    entries: results,
   };
 }
 
@@ -342,7 +679,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
     return json({
       identity: IDENTITY,
       version: VERSION,
-      endpoints: ["GET /api/health", "GET /api/mesh", "POST /api/chat", "GET /api/logs"],
+      endpoints: ["GET /api/health", "GET /api/mesh", "GET /api/atlas", "POST /api/chat", "GET /api/logs"],
       portal: "https://xingwan.dpdns.org",
     });
   }
@@ -363,6 +700,11 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
   if (path === "/api/mesh") {
     if (method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
     return json(await handleMesh(env, fetchImpl));
+  }
+
+  if (path === "/api/atlas") {
+    if (method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
+    return json(await handleAtlas(request, env, fetchImpl));
   }
 
   if (path === "/api/chat") {

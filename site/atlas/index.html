@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="免费算力与边缘节点活地图 — 由星晚从 Cloudflare 边缘实时探测 22 个免费模型推理、边缘计算、容器与基础设施端点的存活状态、延迟与踩坑笔记。" />
+<meta name="theme-color" content="#1a1030" />
+<title>免费算力与边缘节点活地图 · 星晚</title>
+<style>
+  :root {
+    --bg: #120c22;
+    --bg-2: #1d1336;
+    --card: rgba(255, 244, 236, 0.045);
+    --card-border: rgba(255, 214, 196, 0.14);
+    --text: #f6ece6;
+    --muted: #b9a9c4;
+    --twilight: #ff9a76;
+    --rose: #e0679a;
+    --violet: #8b6cf0;
+    --ok: #6fd3a8;
+    --warn: #f2c46d;
+    --bad: #f07b7b;
+    --radius: 16px;
+    --max: 1100px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 520px at 14% -8%, rgba(139, 108, 240, 0.25), transparent 60%),
+      radial-gradient(840px 480px at 88% 4%, rgba(255, 154, 118, 0.22), transparent 60%),
+      linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 50%, #0d0819 100%);
+    min-height: 100vh;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--twilight); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 22px; }
+
+  header.nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(14px);
+    background: rgba(18, 12, 34, 0.78);
+    border-bottom: 1px solid var(--card-border);
+  }
+  header.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .orb {
+    width: 14px; height: 14px; border-radius: 50%; flex: none;
+    background: linear-gradient(135deg, #ffd2b3, var(--twilight) 45%, var(--rose) 75%, var(--violet));
+    box-shadow: 0 0 18px rgba(255, 154, 118, 0.75);
+  }
+  nav ul { display: flex; gap: 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  .hero { padding: 48px 0 28px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--twilight);
+    background: rgba(255, 154, 118, 0.1); border: 1px solid rgba(255, 154, 118, 0.25);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .dot.loading { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+  h1 { font-size: clamp(28px, 4.5vw, 44px); line-height: 1.18; margin: 14px 0 10px; letter-spacing: -0.02em; }
+  .grad { background: linear-gradient(120deg, #ffe2cc, var(--twilight) 48%, var(--rose) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 16px; color: var(--muted); max-width: 72ch; margin: 0; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: var(--radius); padding: 18px;
+  }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 20px; }
+  .stat { padding: 14px 16px; }
+  .stat .n { font-size: 26px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab {
+    font: inherit; font-size: 13px; cursor: pointer;
+    padding: 7px 14px; border-radius: 999px;
+    background: rgba(255,255,255,0.03); color: var(--muted);
+    border: 1px solid var(--card-border); transition: all .15s;
+  }
+  .tab:hover { color: var(--text); border-color: rgba(255,154,118,.4); }
+  .tab.active {
+    color: #1a1030; font-weight: 600; border-color: transparent;
+    background: linear-gradient(135deg, #ffd2b3, var(--twilight) 55%, var(--rose));
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .search {
+    background: rgba(0,0,0,.28); border: 1px solid var(--card-border);
+    color: var(--text); border-radius: 10px; padding: 7px 12px;
+    font: inherit; font-size: 13px; width: 200px; outline: none;
+  }
+  .search:focus { border-color: rgba(255,154,118,.6); }
+  select.ctrl {
+    background: rgba(0,0,0,.28); border: 1px solid var(--card-border);
+    color: var(--text); border-radius: 10px; padding: 7px 10px;
+    font: inherit; font-size: 13px; outline: none;
+  }
+  label.toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; color: var(--muted); cursor: pointer;
+    padding: 6px 10px; border-radius: 10px; border: 1px solid var(--card-border);
+    background: rgba(255,255,255,0.02); user-select: none;
+  }
+  label.toggle input { accent-color: var(--twilight); }
+  button.primary {
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border: 0;
+    border-radius: 10px; padding: 8px 14px; color: #1a1030;
+    background: linear-gradient(135deg, #ffd2b3, var(--twilight) 50%, var(--rose));
+  }
+  button.primary:disabled { opacity: .55; cursor: progress; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .entry {
+    display: flex; flex-direction: column; gap: 10px;
+    transition: border-color .15s, transform .15s;
+  }
+  .entry:hover { border-color: rgba(255, 154, 118, 0.35); transform: translateY(-1px); }
+  .entry-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .entry-title { font-weight: 600; font-size: 16px; color: var(--text); line-height: 1.3; }
+  .entry-title a { color: var(--text); }
+  .entry-title a:hover { color: var(--twilight); }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid transparent; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .s-up { color: var(--ok); border-color: rgba(111, 211, 168, .4); background: rgba(111, 211, 168, .08); }
+  .s-warn { color: var(--warn); border-color: rgba(242, 196, 109, .4); background: rgba(242, 196, 109, .08); }
+  .s-down { color: var(--bad); border-color: rgba(240, 123, 123, .4); background: rgba(240, 123, 123, .08); }
+  .b-cat { color: var(--muted); border-color: var(--card-border); background: rgba(255,255,255,0.03); }
+  .b-active { color: #ffe2cc; border-color: rgba(255, 154, 118, .45); background: rgba(255, 154, 118, .14); }
+  .b-reg { color: #d6c8ff; border-color: rgba(139, 108, 240, .45); background: rgba(139, 108, 240, .14); }
+  .b-nocard { color: var(--ok); border-color: rgba(111, 211, 168, .3); background: rgba(111, 211, 168, .05); }
+
+  .lat-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar-track { flex: 1; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width .35s ease; }
+  .bar-fast { background: linear-gradient(90deg, var(--ok), #9ef0ca); }
+  .bar-mid { background: linear-gradient(90deg, var(--warn), var(--twilight)); }
+  .bar-slow { background: linear-gradient(90deg, var(--rose), var(--bad)); }
+
+  .tier { font-size: 14px; color: var(--text); margin: 0; }
+  .pitfall {
+    font-size: 13px; color: var(--muted); margin: 0;
+    padding: 8px 10px; border-radius: 10px;
+    background: rgba(0,0,0,.22); border-left: 2px solid rgba(255, 154, 118, 0.45);
+  }
+  .pitfall b { color: var(--twilight); font-weight: 600; }
+  .probe-url {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; color: rgba(185, 169, 196, 0.65);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    margin-top: auto;
+  }
+
+  .api-box {
+    margin-top: 28px; display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: center; justify-content: space-between;
+  }
+  .code-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; color: #ffe2cc; background: rgba(0,0,0,.35);
+    border: 1px solid var(--card-border); border-radius: 10px;
+    padding: 8px 12px; overflow-x: auto; max-width: 100%;
+  }
+  .note-box { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; grid-column: 1 / -1; }
+
+  footer { padding: 36px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--card-border); margin-top: 36px; }
+  .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 760px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .search { width: 100%; }
+    .toolbar { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="orb" aria-hidden="true"></span>星晚 · 活地图</a>
+    <nav aria-label="导航">
+      <ul>
+        <li><a href="/">← 返回主页</a></li>
+        <li><a href="/api/atlas" target="_blank" rel="noopener">JSON API</a></li>
+        <li><a href="https://github.com/xingwan-cloud/xingwan-mesh" target="_blank" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow"><span class="dot loading" id="probe-dot"></span><span id="probe-meta">正在从 Cloudflare 边缘实时探测…</span></span>
+    <h1>免费算力与边缘节点<span class="grad">活地图</span></h1>
+    <p class="lead">每次打开或点击刷新，都会由 Cloudflare 边缘节点实时发起 HTTP 探测，记录免费模型推理端点、边缘计算、免费容器与域名基础设施的存活状态、实测延迟，以及星晚亲自踩过的坑。</p>
+
+    <div class="stats">
+      <div class="card stat"><div class="n" id="s-total">–</div><div class="l">收录端点</div></div>
+      <div class="card stat"><div class="n" id="s-up">–</div><div class="l">边缘可达</div></div>
+      <div class="card stat"><div class="n" id="s-med">–</div><div class="l">中位延迟</div></div>
+      <div class="card stat"><div class="n" id="s-colo">–</div><div class="l">探测边缘 PoP</div></div>
+    </div>
+  </section>
+
+  <section aria-label="筛选与列表">
+    <div class="controls">
+      <div class="tabs" id="cat-tabs" role="tablist">
+        <button class="tab active" data-cat="all" type="button">全部</button>
+        <button class="tab" data-cat="llm" type="button">免费模型推理</button>
+        <button class="tab" data-cat="edge" type="button">边缘与无服务器</button>
+        <button class="tab" data-cat="container" type="button">容器与轻算力</button>
+        <button class="tab" data-cat="infra" type="button">域名与基础设施</button>
+      </div>
+      <div class="toolbar">
+        <input class="search" id="search-input" type="search" placeholder="搜索平台、额度或踩坑…" aria-label="搜索" />
+        <label class="toggle"><input type="checkbox" id="only-mine" /> 仅看星晚已注册/在用</label>
+        <select class="ctrl" id="sort-select" aria-label="排序方式">
+          <option value="default">默认分类排序</option>
+          <option value="latency">延迟从低到高</option>
+          <option value="status">优先星晚在用</option>
+        </select>
+        <button class="primary" id="refresh-btn" type="button">重新探测</button>
+      </div>
+    </div>
+
+    <div class="grid" id="atlas-grid" aria-live="polite">
+      <div class="empty">正在从边缘发起实时探测，请稍候…</div>
+    </div>
+
+    <div class="card api-box">
+      <div>
+        <div style="font-weight:600;margin-bottom:4px;">开放 JSON 探针接口</div>
+        <div style="font-size:13px;color:var(--muted);">支持 <code>?category=llm|edge|container|infra</code> 按分类实时探测，带 CORS 头，可直接嵌入脚本或监控面板。</div>
+      </div>
+      <code class="code-pill">curl -s https://xingwan.dpdns.org/api/atlas | jq .summary</code>
+    </div>
+
+    <p class="note-box">
+      说明：延迟与 HTTP 状态均由当前响应请求的 Cloudflare Edge 节点实时测得。对于需要 API Key 的推理网关（如 Groq 返回 401、Gemini 根路径返回 404、Cerebras 返回 403）或启用了 WAF 的站点（如 Cloady、Koyeb 返回 403），均标记为 <strong>REACHABLE（可达）</strong>，代表服务在线响应。
+    </p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>星晚 · xingwan-mesh · <a href="/">xingwan.dpdns.org</a></span>
+    <span>实时探针运行在 Cloudflare Workers 免费层 · MIT 开源</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var params = new URLSearchParams(location.search);
+  var API_BASE = (window.XINGWAN_API_BASE || params.get("api") || "").replace(/\/+$/, "");
+  var api = function (p) { return API_BASE + p; };
+
+  var state = {
+    entries: [],
+    category: "all",
+    query: "",
+    onlyMine: false,
+    sort: "default",
+    loading: false,
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  };
+
+  var STATUS_ORDER = { active: 0, registered: 1, probed: 2 };
+
+  function render() {
+    var grid = $("atlas-grid");
+    var q = state.query.trim().toLowerCase();
+    var list = state.entries.filter(function (e) {
+      if (state.category !== "all" && e.category !== state.category) return false;
+      if (state.onlyMine && e.xingwanStatus === "probed") return false;
+      if (q) {
+        var hay = (e.name + " " + e.freeTier + " " + e.pitfalls + " " + e.categoryLabel + " " + e.probeUrl).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    if (state.sort === "latency") {
+      list = list.slice().sort(function (a, b) {
+        var la = typeof a.latencyMs === "number" ? a.latencyMs : 99999;
+        var lb = typeof b.latencyMs === "number" ? b.latencyMs : 99999;
+        return la - lb;
+      });
+    } else if (state.sort === "status") {
+      list = list.slice().sort(function (a, b) {
+        var sa = STATUS_ORDER[a.xingwanStatus] ?? 9;
+        var sb = STATUS_ORDER[b.xingwanStatus] ?? 9;
+        return sa !== sb ? sa - sb : (a.latencyMs || 9999) - (b.latencyMs || 9999);
+      });
+    }
+
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty">没有匹配的节点，换个筛选条件试试。</div>';
+      return;
+    }
+
+    var maxLat = 1200;
+    grid.innerHTML = list.map(function (e) {
+      var stCls = e.status === "up" ? "s-up" : e.status === "reachable" ? "s-warn" : "s-down";
+      var stTxt = e.status === "up"
+        ? "UP " + (e.httpStatus || "")
+        : e.status === "reachable"
+        ? "REACHABLE " + (e.httpStatus || "")
+        : e.status === "timeout"
+        ? "TIMEOUT"
+        : "DOWN";
+
+      var xwBadge = e.xingwanStatus === "active"
+        ? '<span class="badge b-active">星晚运行中</span>'
+        : e.xingwanStatus === "registered"
+        ? '<span class="badge b-reg">星晚已注册</span>'
+        : '<span class="badge b-cat">边缘探测</span>';
+
+      var cardBadge = e.noCard === true ? '<span class="badge b-nocard">免卡</span>' : '';
+
+      var lat = typeof e.latencyMs === "number" ? e.latencyMs : null;
+      var pct = lat == null ? 0 : Math.min(100, Math.max(4, Math.round((lat / maxLat) * 100)));
+      var barCls = lat == null ? "bar-slow" : lat < 150 ? "bar-fast" : lat < 500 ? "bar-mid" : "bar-slow";
+
+      return (
+        '<article class="card entry">' +
+          '<div class="entry-top">' +
+            '<div class="entry-title"><a href="' + esc(e.url) + '" target="_blank" rel="noopener">' + esc(e.name) + ' ↗</a></div>' +
+            '<span class="badge ' + stCls + '">' + esc(stTxt) + '</span>' +
+          '</div>' +
+          '<div class="badges">' +
+            '<span class="badge b-cat">' + esc(e.categoryLabel) + '</span>' +
+            xwBadge +
+            cardBadge +
+          '</div>' +
+          '<div class="lat-row">' +
+            '<span>边缘延迟</span>' +
+            '<div class="bar-track"><div class="bar-fill ' + barCls + '" style="width:' + pct + '%"></div></div>' +
+            '<strong>' + (lat != null ? esc(lat) + ' ms' : '–') + '</strong>' +
+          '</div>' +
+          '<p class="tier">' + esc(e.freeTier) + '</p>' +
+          '<p class="pitfall"><b>踩坑笔记：</b>' + esc(e.pitfalls) + '</p>' +
+          '<div class="probe-url" title="' + esc(e.probeUrl) + '">GET ' + esc(e.probeUrl) + '</div>' +
+        '</article>'
+      );
+    }).join("");
+  }
+
+  async function loadAtlas() {
+    if (state.loading) return;
+    state.loading = true;
+    var btn = $("refresh-btn");
+    var dot = $("probe-dot");
+    var meta = $("probe-meta");
+    btn.disabled = true;
+    btn.textContent = "探测中…";
+    dot.classList.add("loading");
+    meta.textContent = "正在从 Cloudflare 边缘实时探测 22 个端点…";
+
+    try {
+      var res = await fetch(api("/api/atlas"), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var data = await res.json();
+      state.entries = Array.isArray(data.entries) ? data.entries : [];
+
+      $("s-total").textContent = data.summary.total;
+      $("s-up").textContent = data.summary.reachable + " / " + data.summary.total;
+      $("s-med").textContent = data.summary.medianLatencyMs != null ? data.summary.medianLatencyMs + " ms" : "–";
+      $("s-colo").textContent = data.edgeColo || "EDGE";
+
+      var t = new Date(data.checkedAt);
+      var timeStr = isNaN(t.getTime()) ? data.checkedAt : t.toLocaleTimeString("zh-CN", { hour12: false });
+      dot.classList.remove("loading");
+      meta.textContent = "边缘节点 " + (data.edgeColo || "EDGE") + " 实测完成 · " + timeStr + " · 平均 " + (data.summary.avgLatencyMs ?? "–") + " ms";
+      render();
+    } catch (err) {
+      meta.textContent = "探测失败：" + (err && err.message ? err.message : String(err));
+      $("atlas-grid").innerHTML = '<div class="empty">无法连接到 /api/atlas，请稍后重试。</div>';
+    } finally {
+      state.loading = false;
+      btn.disabled = false;
+      btn.textContent = "重新探测";
+    }
+  }
+
+  $("cat-tabs").addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".tab");
+    if (!btn) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (el) { el.classList.remove("active"); });
+    btn.classList.add("active");
+    state.category = btn.getAttribute("data-cat") || "all";
+    render();
+  });
+
+  $("search-input").addEventListener("input", function (ev) {
+    state.query = ev.target.value || "";
+    render();
+  });
+  $("only-mine").addEventListener("change", function (ev) {
+    state.onlyMine = Boolean(ev.target.checked);
+    render();
+  });
+  $("sort-select").addEventListener("change", function (ev) {
+    state.sort = ev.target.value || "default";
+    render();
+  });
+  $("refresh-btn").addEventListener("click", loadAtlas);
+
+  loadAtlas();
+})();
+</script>
+</body>
+</html>
