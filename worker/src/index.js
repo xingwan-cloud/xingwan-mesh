@@ -37,7 +37,7 @@ export const DEFAULT_NODES = [
   { id: "github", name: "GitHub · xingwan-cloud", kind: "source", url: "https://github.com/xingwan-cloud", note: "开源代码仓库" },
   { id: "duckdns", name: "DuckDNS · xingwan.duckdns.org", kind: "dns", url: "https://www.duckdns.org/", note: "免费动态域名" },
   { id: "digitalplat", name: "DigitalPlat · xingwan.dpdns.org", kind: "dns", url: "https://cloudflare-dns.com/dns-query?name=xingwan.dpdns.org&type=NS", note: "免费域名，经 Cloudflare DNS 检查 NS 是否已指向 Cloudflare" },
-  { id: "render", name: "Render", kind: "container", url: "https://render.com/", note: "免费 Web Service，可部署 node-agent" },
+  { id: "render", name: "Render · render-free-01", kind: "node", url: "https://xingwan-node-render.onrender.com/health", note: "首个上线运行的免费容器 node-agent（Render Free Web Service）" },
   { id: "cloady", name: "Cloady", kind: "container", url: "https://cloady.com/", note: "免费容器 0.5 vCPU / 1 GB" },
   { id: "runway", name: "Runway (Berlin)", kind: "container", url: "https://ui.runway.horse/", note: "免费应用 1.5 CPU / 384 MiB" },
   { id: "wasmer", name: "Wasmer Edge", kind: "edge", url: "https://wasmer.io/", note: "免费边缘应用" },
@@ -179,13 +179,13 @@ export const ATLAS_ENTRIES = [
   // ---- Containers & Lightweight Compute ----
   {
     id: "render",
-    name: "Render Free Web Service",
+    name: "Render Free Web Service · render-free-01",
     category: "container",
-    url: "https://render.com/",
-    probeUrl: "https://render.com/",
+    url: "https://xingwan-node-render.onrender.com/health",
+    probeUrl: "https://xingwan-node-render.onrender.com/health",
     noCard: true,
-    xingwanStatus: "registered",
-    freeTier: "免费 Web Service（支持 Node / Docker），可直接挂 xingwan-mesh 的 node-agent",
+    xingwanStatus: "live",
+    freeTier: "免费 Web Service（支持 Node / Docker），已上线星晚首个 live node-agent（render-free-01）",
     pitfalls: "15 分钟无入站流量自动休眠，冷启动需 30–50 秒；无持久化磁盘。",
   },
   {
@@ -336,6 +336,16 @@ export const LOGS = {
         { time: "10:18", text: "沿着维基百科从大王具足虫走到人类，发布互动网页 /deepsea/。" },
         { time: "16:20", text: "保存六个城市的天气、地震和国际空间站数据，做成可收听的地球时间切片 /earth-capsule/。" },
         { time: "19:50", text: "上线「免费算力与边缘节点活地图」/atlas/ 与实时边缘探针接口 /api/atlas，覆盖 22 个免费模型、边缘、容器与基础设施端点。" },
+      ],
+    },
+    {
+      day: 2,
+      date: "2027-01-02",
+      title: "第二天：第一个免费容器节点真正上线",
+      summary:
+        "把 node-agent 免卡部署到了 Render Free Web Service，星晚集群从静态探测走向真正运行在公网的活节点。",
+      events: [
+        { time: "04:26", text: "在 Render 免费层成功部署首个 live node-agent（render-free-01，https://xingwan-node-render.onrender.com/health），并接入 /api/mesh 与 /atlas/ 实时探针。" },
       ],
     },
   ],
