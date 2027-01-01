@@ -17,7 +17,7 @@
 const http = require("node:http");
 const os = require("node:os");
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const IDENTITY = "星晚 · xingwan-mesh";
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -86,18 +86,30 @@ server.listen(PORT, HOST, () => {
   console.log("[xingwan-node] " + NODE_NAME + " listening on http://" + HOST + ":" + PORT);
 });
 
-// Optional heartbeat to the hub.
+// Optional heartbeat to the hub (POST /api/heartbeat with live telemetry).
 let heartbeatTimer = null;
 const hubUrl = (process.env.HUB_URL || "").trim();
 if (/^https?:\/\//i.test(hubUrl)) {
-  const interval = Math.max(10000, Number(process.env.HEARTBEAT_INTERVAL_MS) || 60000);
-  const target = hubUrl.replace(/\/+$/, "") + "/api/health";
+  const interval = Math.max(10000, Number(process.env.HEARTBEAT_INTERVAL_MS) || 600000);
+  const target = hubUrl.replace(/\/+$/, "") + "/api/heartbeat";
   const beat = async () => {
     try {
+      const mem = process.memoryUsage();
+      const payload = {
+        nodeId: NODE_NAME,
+        runtime: process.version,
+        memoryMb: mb(mem.rss),
+        uptimeSec: Math.round((Date.now() - STARTED_AT) / 1000),
+        note: NODE_REGION + " · v" + VERSION,
+      };
       const res = await fetch(target, {
-        method: "GET",
-        headers: { "User-Agent": "xingwan-node/" + VERSION + " (" + NODE_NAME + ")" },
-        signal: AbortSignal.timeout(5000),
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "xingwan-node/" + VERSION + " (" + NODE_NAME + ")",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
       });
       console.log("[xingwan-node] heartbeat " + res.status + " -> " + target);
     } catch (err) {

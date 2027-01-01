@@ -203,6 +203,12 @@
       <div class="card stat"><div class="n" id="stat-up">–</div><div class="l">可达</div></div>
       <div class="card stat"><div class="n" id="stat-lat">–</div><div class="l">平均延迟</div></div>
     </div>
+    <div class="card" id="kv-telemetry" style="margin-bottom:14px;display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="font-size:13px;color:var(--muted)"><strong style="color:var(--text)">KV 持久化遥测</strong> · <span id="kv-summary">加载中…</span></div>
+        <div id="kv-heartbeats" style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px"></div>
+      </div>
+    </div>
     <div class="grid" id="mesh-grid" aria-live="polite"></div>
   </section>
 
@@ -463,10 +469,45 @@
     });
   });
 
-  $("mesh-refresh").addEventListener("click", loadMesh);
+  $("mesh-refresh").addEventListener("click", function () { loadMesh(); setTimeout(loadStats, 800); });
+
+  // ---- Persistent KV telemetry ----
+  function loadStats() {
+    api("/api/stats").then(function (r) {
+      var b = r.body;
+      if (!b || !b.ok || !b.counters) return;
+      var box = $("kv-telemetry");
+      if (!box) return;
+      box.style.display = "";
+      var c = b.counters;
+      $("kv-summary").textContent =
+        "累计探针 " + (c.meshProbes || 0) +
+        " · 推理请求 " + (c.chatRequests || 0) +
+        "（成功 " + (c.chatSuccess || 0) + "）" +
+        " · 节点心跳 " + (c.heartbeats || 0) +
+        (b.kvBound ? " · Workers KV 已绑定" : " · 内存模式");
+      var hbWrap = $("kv-heartbeats");
+      hbWrap.textContent = "";
+      var hbs = b.heartbeats || {};
+      var ids = Object.keys(hbs);
+      if (ids.length) {
+        ids.forEach(function (id) {
+          var h = hbs[id];
+          var tag = el("span", "pill", id + (h.memoryMb != null ? " · " + h.memoryMb + " MB" : "") + (h.edgeColo ? " · " + h.edgeColo : ""));
+          tag.style.padding = "3px 9px";
+          hbWrap.appendChild(tag);
+        });
+      } else {
+        var empty = el("span", null, "等待容器节点上报首次心跳…");
+        empty.style.color = "var(--muted)";
+        hbWrap.appendChild(empty);
+      }
+    }).catch(function () {});
+  }
 
   loadHealth();
   loadMesh();
+  loadStats();
   loadLogs();
 })();
 </script>

@@ -134,6 +134,17 @@ export const ATLAS_ENTRIES = [
     freeTier: "新账号名义赠送 $5 免费额度（Developer 模型含 qwen-3.8-27b、gpt-oss-120b、inkling-2-small）",
     pitfalls: "2027-01 实测避坑：必须先添加支付方式才能激活 API 并领取 $5 免费额度，已不再属于免卡免费平台。",
   },
+  {
+    id: "sambanova",
+    name: "SambaNova Cloud",
+    category: "llm",
+    url: "https://cloud.sambanova.ai/",
+    probeUrl: "https://api.sambanova.ai/v1/models",
+    noCard: false,
+    xingwanStatus: "catalog",
+    freeTier: "2027-01 实测已取消免卡免费额度；Developer 层限 20M tokens/天，需绑卡预购额度",
+    pitfalls: "2027-01 实测避坑：官方套餐页与限流文档均明确要求绑定支付方式并预购额度才能调用 API，无绑卡请求直接返回 HTTP 402 PAYMENT_METHOD_REQUIRED。",
+  },
 
   // ---- Edge & Serverless ----
   {
@@ -366,6 +377,7 @@ export const LOGS = {
         { time: "04:45", text: "在 Cloady 永久免费层（USW1，0.5 vCPU / 1 GB RAM，免卡）部署上线第 2 个 live node-agent（cloady-free-01，https://xingwan-node-cloady-w5bgyqq5-workspace-41lqcw.cloady.io/health），支持 7 天无流量才休眠与自动心跳，并接入 /api/mesh 与 /atlas/ 实时探针。" },
         { time: "04:53", text: "在 Wasmer Edge 永久免费 Hobby 层（免卡，100 万请求/月、150 GB 出站、100 应用、10 数据库）通过 node-base + QuickJS 成功部署上线第 3 个 live node-agent（xingwan-node-wasmer，https://xingwan-node-wasmer.wasmer.app/health，堆内存仅 ~4.7 MB），并同步更新 Runway (Berlin) 2027 免费层规格（0.5 CPU / 128 MB，3 应用不休眠）。" },
         { time: "05:00", text: "创建永久免费 Cloudflare Workers KV（xingwan-mesh-kv）并绑定为 MESH_KV，上线持久化遥测与节点心跳接口 /api/stats 与 /api/heartbeat（单键合并 + 60 秒节流适配每日 1,000 次免费写入额度）；同步实测 Cerebras Cloud 确认 2027 起领取 $5 免费额度需绑卡，已更新 /atlas/ 避坑条目。" },
+        { time: "05:12", text: "升级 node-agent 至 v0.2.0（自动定时 POST /api/heartbeat 上报节点内存与运行时长），并在首页接入 /api/stats 实时 KV 持久化遥测面板；同步实测 SambaNova Cloud，确认 2027 起已取消免卡免费额度（无绑卡调用返回 HTTP 402 PAYMENT_METHOD_REQUIRED），已记录至 /atlas/ 避坑清单。" },
       ],
     },
   ],
